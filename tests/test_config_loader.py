@@ -115,6 +115,23 @@ def test_missing_env_var_falls_back_to_config(monkeypatch):
 
 
 @pytest.mark.unit
+def test_null_yaml_key_and_whitespace_env_are_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """YAML null must not turn into a truthy credential string."""
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "embedding_model: fixture\nchunk_size: 64\nchunk_overlap: 8\nopenai_api_key:\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "  ")
+    with pytest.warns(UserWarning, match="OPENAI_API_KEY is not set"):
+        cfg = load_config(path)
+    assert not cfg.has_openai_api_key
+    assert cfg.effective_openai_api_key() == ""
+
+
+@pytest.mark.unit
 def test_has_openai_api_key_is_a_property_not_a_method():
     """Contract: ``has_openai_api_key`` is a ``@property``.
 
@@ -141,18 +158,12 @@ def test_load_config_raises_when_file_missing():
 
 
 @pytest.mark.unit
-@pytest.mark.xfail(
-    reason=(
-        "Known defect (CURRENT_ISSUES.md ISSUE-015): raise_if_missing=False is "
-        "documented to return a default-constructed config, but load_config "
-        "still raises ValueError. Fixing it changes business behaviour."
-    ),
-    strict=True,
-)
 def test_load_config_raise_if_missing_false_returns_default(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     cfg = load_config(path=_PROJECT_ROOT / "definitely-not-here.yaml", raise_if_missing=False)
     assert isinstance(cfg, AppConfig)
+    assert cfg.chunk_size > cfg.chunk_overlap >= 0
+    assert cfg.embedding_model and not cfg.effective_openai_api_key()
 
 
 @pytest.mark.contract
@@ -166,8 +177,7 @@ def test_config_yaml_is_tracked_by_git_and_carries_no_credential():
     active_key_lines = [
         ln
         for ln in text.splitlines()
-        if ln.strip().startswith("openai_api_key:")
-        and not ln.strip().startswith("#")
+        if ln.strip().startswith("openai_api_key:") and not ln.strip().startswith("#")
     ]
     assert not active_key_lines, "config.yaml must not define an active openai_api_key"
     assert "OPENAI_API_KEY" in text, "config.yaml should point readers at the env var"

@@ -63,7 +63,7 @@ select = ["E", "F", "I", "W", "B", "UP"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-q --cov=oncoimmuno_rag --cov-report=term-missing"
+addopts = "-q --cov=src --cov-report=term-missing"
 markers = [
     "unit: pure logic, no I/O, no credentials, no network",
     "contract: interface shape (field names, types, exception types, data flow)",

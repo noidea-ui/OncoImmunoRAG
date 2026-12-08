@@ -66,12 +66,8 @@ jobs:
             exit 1
           }
 
-      # -o addopts="" is mandatory: the default addopts contains
-      # --cov=oncoimmuno_rag, a package that does not exist, so coverage
-      # silently no-ops (CURRENT_ISSUES.md ISSUE-011).
       - name: Run tests
-        run: |
-          poetry run pytest tests/ -o addopts="" -p no:cacheprovider -q --tb=short
+        run: poetry run python -m pytest -p no:cacheprovider --tb=short
 
       - name: Verify the original baseline tests still pass unchanged
         run: |

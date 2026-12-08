@@ -39,10 +39,10 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Sequence
 
 # Allow ``python scripts/run_full_benchmark.py`` without install.
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -79,23 +79,23 @@ _BENCHMARK_XLSX = _PROJECT_ROOT / "data" / "benchmark_results.xlsx"
 
 HUMAN_GOLD_STANDARD: dict[str, str] = {
     # Phase 3 RCTs with adequate samples — start at 高.
-    "EV-302":     "高",   # RCT,         N=886
-    "NIAGARA":    "高",   # RCT,         N=1063
-    "IMvigor130": "高",   # RCT Phase 3, N=1230
-    "VESPER":     "高",   # RCT Phase 3, N=500
-    "IMvigor010": "高",   # RCT Phase 3, N=809 (note: primary endpoint
-                            # was missed in the published trial; the
-                            # rule engine doesn't model that nuance,
-                            # so its GRADE = 高 here)
+    "EV-302": "高",  # RCT,         N=886
+    "NIAGARA": "高",  # RCT,         N=1063
+    "IMvigor130": "高",  # RCT Phase 3, N=1230
+    "VESPER": "高",  # RCT Phase 3, N=500
+    "IMvigor010": "高",  # RCT Phase 3, N=809 (note: primary endpoint
+    # was missed in the published trial; the
+    # rule engine doesn't model that nuance,
+    # so its GRADE = 高 here)
     # RCT with smaller sample.
-    "IMvigor011": "中",   # RCT,         N=250
+    "IMvigor011": "中",  # RCT,         N=250
     # All single-arm trials in this corpus have N < 300 → 极低.
-    "KEYNOTE-057":  "极低",   # 单臂 Phase 2,   N=96
-    "RC48-C014":    "极低",   # 单臂 Phase Ib/II, N=41
-    "Nadofaragene": "极低",   # 单臂 Phase 3,   N=151
-    "CORE-001":     "极低",   # 单臂 Phase 2,   N=35
-    "McGregor-DAD": "极低",   # 单臂 Phase I,   N=20
-    "ABACUS":       "极低",   # 单臂 Phase 2,   N=62
+    "KEYNOTE-057": "极低",  # 单臂 Phase 2,   N=96
+    "RC48-C014": "极低",  # 单臂 Phase Ib/II, N=41
+    "Nadofaragene": "极低",  # 单臂 Phase 3,   N=151
+    "CORE-001": "极低",  # 单臂 Phase 2,   N=35
+    "McGregor-DAD": "极低",  # 单臂 Phase I,   N=20
+    "ABACUS": "极低",  # 单臂 Phase 2,   N=62
 }
 
 
@@ -131,7 +131,7 @@ class _Row:
     human_gold_standard: str
     numerical_hallucination: str
     notes: str
-    matched: Optional[bool] = None  # AI == Human
+    matched: bool | None = None  # AI == Human
 
 
 # ---------------------------------------------------------------------------
@@ -145,9 +145,11 @@ def _run_scenario_live(scenario, *, cfg, top_k: int = 5) -> dict:
     Mirrors :mod:`tests.eval_batch_grade._grade_one` but pulled out here
     so we can keep all 12 calls in one process.
     """
+    from grading.grade_evaluator import (
+        GRADEResult,  # noqa: PLC0415
+        grade_extraction,  # noqa: PLC0415
+    )
     from retrieval.query_engine import QueryEngine  # noqa: PLC0415
-    from grading.grade_evaluator import grade_extraction  # noqa: PLC0415
-    from grading.grade_evaluator import GRADEResult  # noqa: PLC0415
 
     engine = QueryEngine.from_config(cfg)
     hits = engine.retrieve(scenario.query)
@@ -171,7 +173,7 @@ def _run_scenario_live(scenario, *, cfg, top_k: int = 5) -> dict:
             cfg=cfg,
         )
         grade_dict = json.loads(grade.model_dump_json())
-        error: Optional[str] = None
+        error: str | None = None
     except Exception as exc:  # pragma: no cover
         grade_dict = None
         error = f"{type(exc).__name__}: {exc}"
@@ -210,21 +212,21 @@ _DRY_STUDY_DESIGN: dict[str, str] = {
 # labels in ``tests/build_review_table.PAPERS`` so the Excel workbook
 # matches the static catalog exactly.
 _TRIAL_TYPE_LABEL: dict[str, str] = {
-    "EV-302":       "RCT (Phase 3)",
-    "NIAGARA":      "RCT (Phase 3)",
-    "IMvigor011":   "RCT (Phase 3)",
-    "KEYNOTE-057":  "单臂 (Phase 2, Cohort B)",
+    "EV-302": "RCT (Phase 3)",
+    "NIAGARA": "RCT (Phase 3)",
+    "IMvigor011": "RCT (Phase 3)",
+    "KEYNOTE-057": "单臂 (Phase 2, Cohort B)",
     # RC48-C014 + McGregor-DAD are sourced from utils.trial_registry at
     # runtime; the static fallback below is only used when the registry
     # is unavailable.
-    "RC48-C014":    "Phase Ib/II, open-label, dose-escalation and dose-expansion (单臂试验)",
+    "RC48-C014": "Phase Ib/II, open-label, dose-escalation and dose-expansion (单臂试验)",
     "Nadofaragene": "单臂 (Phase 3)",
-    "IMvigor130":   "RCT (Phase 3)",
-    "CORE-001":     "单臂 (Phase 2)",
+    "IMvigor130": "RCT (Phase 3)",
+    "CORE-001": "单臂 (Phase 2)",
     "McGregor-DAD": "Phase I, 单臂 (SG + EV 双 ADC 联合)",
-    "VESPER":       "RCT (Phase 3)",
-    "IMvigor010":   "RCT (Phase 3)",
-    "ABACUS":       "单臂 (Phase 2)",
+    "VESPER": "RCT (Phase 3)",
+    "IMvigor010": "RCT (Phase 3)",
+    "ABACUS": "单臂 (Phase 2)",
 }
 
 
@@ -237,9 +239,7 @@ def _run_scenario_dry(scenario, *, cfg, top_k: int = 5) -> dict:
     from utils.trial_registry import lookup  # noqa: PLC0415
 
     info = lookup(scenario.canonical_file)
-    study_design = (
-        info.study_design if info else _DRY_STUDY_DESIGN.get(scenario.slug, "观察性")
-    )
+    study_design = info.study_design if info else _DRY_STUDY_DESIGN.get(scenario.slug, "观察性")
     # Reasonable sample-size defaults for the 7 papers we haven't run
     # the LLM on. These are the published ITT sizes — exact values
     # verified against the source PDFs.
@@ -278,7 +278,7 @@ def _run_scenario_dry(scenario, *, cfg, top_k: int = 5) -> dict:
         "overall_grade": "高",
     }
 
-    from grading.grade_evaluator import apply_downgrade_rules, GRADEResult  # noqa: PLC0415
+    from grading.grade_evaluator import GRADEResult, apply_downgrade_rules  # noqa: PLC0415
 
     result = GRADEResult.model_validate(fields)
     result = apply_downgrade_rules(result)
@@ -316,7 +316,7 @@ def _summarise_rule_trace(reasoning: str | None) -> str:
     return f"触发 {len(fired)} 项降级: " + "; ".join(ln.rstrip("→ −1").strip() for ln in fired[:3])
 
 
-def _initial_grade(study_design: Optional[str]) -> str:
+def _initial_grade(study_design: str | None) -> str:
     if study_design in ("RCT", "系统评价", "Meta分析"):
         return "高"
     if study_design in ("观察性", "单臂试验"):
@@ -328,14 +328,13 @@ def _retrieve_precision(grade: dict, retrieved_chunks: list, canonical_file: str
     if not retrieved_chunks:
         return "dry-run"
     primary_in_topk = any(
-        (c.get("file_name") == canonical_file)
-        and (c.get("section_type") == "primary")
+        (c.get("file_name") == canonical_file) and (c.get("section_type") == "primary")
         for c in retrieved_chunks
     )
     return "是" if primary_in_topk else "否(primary 不在 top-K)"
 
 
-def _detect_hallucination(grade: Optional[dict]) -> str:
+def _detect_hallucination(grade: dict | None) -> str:
     """Heuristic: any fabrication red flag in the GRADE JSON.
 
     Uses three simple signals:
@@ -382,11 +381,7 @@ def _row_from_payload(
         ai_final_grade=ai_final,
         human_gold_standard=HUMAN_GOLD_STANDARD.get(payload["scenario"], "待人工复核"),
         numerical_hallucination=hallucination,
-        notes=(
-            "live LLM run"
-            if payload.get("retrieved_chunks")
-            else "dry-run (deterministic)"
-        ),
+        notes=("live LLM run" if payload.get("retrieved_chunks") else "dry-run (deterministic)"),
     )
 
 
@@ -402,16 +397,14 @@ def _print_comparison_table(rows: list[_Row]) -> None:
     print(f"{'AI 最终 GRADE vs 人工金标准 (12 篇文献)':^88}")
     print(bar)
     header = (
-        f"{'方案':<14} {'AI 初始':<6} {'AI 最终':<6} {'人工金标准':<10} "
-        f"{'匹配':<6} {'幻觉':<6}"
+        f"{'方案':<14} {'AI 初始':<6} {'AI 最终':<6} {'人工金标准':<10} {'匹配':<6} {'幻觉':<6}"
     )
     print(header)
     print("-" * 88)
     for r in rows:
         matched = (
             "✓"
-            if r.ai_final_grade == r.human_gold_standard
-            and r.human_gold_standard != "待人工复核"
+            if r.ai_final_grade == r.human_gold_standard and r.human_gold_standard != "待人工复核"
             else "✗"
         )
         print(
@@ -429,17 +422,12 @@ def _print_summary(rows: list[_Row]) -> tuple[float, float]:
 
     # Accuracy: AI == Human AND Human is set.
     compared = [r for r in rows if r.human_gold_standard != "待人工复核"]
-    matched = sum(
-        1 for r in compared
-        if r.ai_final_grade == r.human_gold_standard
-    )
+    matched = sum(1 for r in compared if r.ai_final_grade == r.human_gold_standard)
     accuracy = (matched / len(compared) * 100.0) if compared else 0.0
 
     # Hallucination rate: scenarios where the detector flagged
     # "是" (including annotated forms like "是(样本量为 0)").
-    hallucinated = sum(
-        1 for r in rows if r.numerical_hallucination.startswith("是")
-    )
+    hallucinated = sum(1 for r in rows if r.numerical_hallucination.startswith("是"))
     halluc_rate = hallucinated / n * 100.0
 
     bar = "=" * 88
@@ -448,7 +436,9 @@ def _print_summary(rows: list[_Row]) -> tuple[float, float]:
     print(f"{'Benchmark 总结指标':^88}")
     print(bar)
     print(f"  总文献数        : {n}")
-    print(f"  已对照金标准    : {len(compared)} (其余 {n - len(compared)} 项暂用 trial_registry 默认值)")
+    print(
+        f"  已对照金标准    : {len(compared)} (其余 {n - len(compared)} 项暂用 trial_registry 默认值)"  # noqa: E501
+    )
     print(f"  GRADE 准确率    : {accuracy:6.2f}%  ({matched}/{len(compared)})")
     print(f"  数值幻觉率      : {halluc_rate:6.2f}%  ({hallucinated}/{n})")
     print(bar)
@@ -460,7 +450,7 @@ def _print_summary(rows: list[_Row]) -> tuple[float, float]:
 # ---------------------------------------------------------------------------
 
 
-def _write_xlsx(rows: list[_Row], generated_at: str) -> Optional[Path]:
+def _write_xlsx(rows: list[_Row], generated_at: str) -> Path | None:
     try:
         from openpyxl import Workbook  # type: ignore[import-not-found]
         from openpyxl.styles import Alignment, Font, PatternFill  # type: ignore[import-not-found]
@@ -550,15 +540,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
 
-    from utils.config_loader import load_config  # noqa: PLC0415
-    from utils.trial_registry import lookup  # noqa: PLC0415
     # ``tests`` is a top-level directory of loose scripts (no __init__.py),
     # so import the file directly via importlib. Register the module
     # in sys.modules so ``@dataclass`` can find its __dict__.
     import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location(
-        "eval_batch_grade", str(_TESTS / "eval_batch_grade.py")
-    )
+
+    from utils.config_loader import load_config  # noqa: PLC0415
+    from utils.trial_registry import lookup  # noqa: PLC0415
+
+    _spec = _ilu.spec_from_file_location("eval_batch_grade", str(_TESTS / "eval_batch_grade.py"))
     _mod = _ilu.module_from_spec(_spec)
     sys.modules["eval_batch_grade"] = _mod
     _spec.loader.exec_module(_mod)  # type: ignore[union-attr]
@@ -578,7 +568,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.dry_run and not cfg.effective_openai_api_key():
         print(
             "[benchmark] OPENAI_API_KEY is empty — pass --dry-run or set "
-            "openai_api_key in config.yaml.",
+            "the OPENAI_API_KEY environment variable.",
             file=sys.stderr,
         )
         return 2
@@ -596,7 +586,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     bar = "=" * 88
     print(bar)
     print(
-        f"{'Benchmark 启动: ' + ('DRY-RUN' if args.dry_run else 'LIVE LLM') + ' · 方案数 = ' + str(len(selected)):^88}"
+        f"{'Benchmark 启动: ' + ('DRY-RUN' if args.dry_run else 'LIVE LLM') + ' · 方案数 = ' + str(len(selected)):^88}"  # noqa: E501
     )
     print(bar)
 
@@ -615,13 +605,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         # Mirror to both directories for visibility.
         bench_path = _BENCHMARK_DIR / f"{scenario.slug}.json"
-        bench_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        bench_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         eval_path = _GRADE_OUT_DIR / f"{scenario.slug}.json"
-        eval_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        eval_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
         row = _row_from_payload(payload, trial_type_label)
         rows.append(row)

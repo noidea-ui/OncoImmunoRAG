@@ -246,16 +246,30 @@ def test_module_exports_documented_symbols():
 
 
 @pytest.mark.contract
-@pytest.mark.xfail(
-    reason=(
-        "Known defect (CURRENT_ISSUES.md ISSUE-049): selector.__all__ lists the "
-        "private constants (_DEFAULT_TOP_K, _TABLE_SUMMARY_KEEP_SMALL, ...) but "
-        "omits the public functions rerank_hits / get_rerank_enabled_default / "
-        "set_rerank_enabled_default. Not fixed here — that would mean editing "
-        "business code, which is out of scope for this test-only change."
-    ),
-    strict=True,
-)
 def test_public_symbols_are_exported_in_dunder_all():
-    for name in ("rerank_hits", "select_top_k"):
+    assert not any(name.startswith("_") for name in selector.__all__)
+    for name in (
+        "rerank_hits",
+        "select_top_k",
+        "get_rerank_enabled_default",
+        "set_rerank_enabled_default",
+    ):
         assert name in selector.__all__, f"{name} missing from selector.__all__"
+
+
+def test_cross_document_cap_counts_all_buckets_and_deduplicates():
+    from types import SimpleNamespace
+
+    def hit(name, section, key):
+        return SimpleNamespace(
+            node=SimpleNamespace(node_id=key, metadata={"file_name": name, "section_type": section})
+        )
+
+    hits = [
+        hit("a.pdf", section, str(i))
+        for i, section in enumerate(("table_summary", "primary", "unknown", "secondary"))
+    ]
+    hits += [hit("a.pdf", "primary", "1"), hit("b.pdf", "secondary", "4"), hit("", "primary", "5")]
+    selected = selector.select_diverse_top_k(hits, 4)
+    assert [h.node.metadata["file_name"] for h in selected] == ["a.pdf", "a.pdf", "b.pdf"]
+    assert len({h.node.node_id for h in selected}) == len(selected)

@@ -27,10 +27,10 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Sequence
 
 # Bootstrap ``src`` and ``tests`` onto sys.path so we can import the
 # evaluation module without installing the package.
@@ -60,18 +60,18 @@ class GoldRef:
 
 
 _GOLD_REFS: dict[str, GoldRef] = {
-    "EV-302":       GoldRef("RCT",         886,  "高"),
-    "NIAGARA":      GoldRef("RCT",         1063, "高"),
-    "IMvigor011":   GoldRef("RCT",         608,  "高"),
-    "KEYNOTE-057":  GoldRef("单臂试验",    96,   "极低"),
-    "RC48-C014":    GoldRef("单臂试验",    41,   "极低"),
-    "Nadofaragene": GoldRef("单臂试验",    151,  "极低"),
-    "IMvigor130":   GoldRef("RCT",         1253, "高"),
-    "CORE-001":     GoldRef("单臂试验",    21,   "极低"),
-    "McGregor-DAD": GoldRef("单臂试验",    24,   "极低"),
-    "VESPER":       GoldRef("RCT",         813,  "高"),
-    "IMvigor010":   GoldRef("RCT",         851,  "高"),
-    "ABACUS":       GoldRef("单臂试验",    95,   "极低"),
+    "EV-302": GoldRef("RCT", 886, "高"),
+    "NIAGARA": GoldRef("RCT", 1063, "高"),
+    "IMvigor011": GoldRef("RCT", 608, "高"),
+    "KEYNOTE-057": GoldRef("单臂试验", 96, "极低"),
+    "RC48-C014": GoldRef("单臂试验", 41, "极低"),
+    "Nadofaragene": GoldRef("单臂试验", 151, "极低"),
+    "IMvigor130": GoldRef("RCT", 1253, "高"),
+    "CORE-001": GoldRef("单臂试验", 21, "极低"),
+    "McGregor-DAD": GoldRef("单臂试验", 24, "极低"),
+    "VESPER": GoldRef("RCT", 813, "高"),
+    "IMvigor010": GoldRef("RCT", 851, "高"),
+    "ABACUS": GoldRef("单臂试验", 95, "极低"),
 }
 
 
@@ -79,10 +79,10 @@ _GOLD_REFS: dict[str, GoldRef] = {
 # importing them rather than re-defining, so the Batch-3 sheet stays a
 # frozen record of what was produced at that point.
 from run_batch_3 import (  # type: ignore  # noqa: E402
-    _run_one,
     _build_row,
     _print_comparison_table,
     _print_summary,
+    _run_one,
     _write_xlsx,
 )
 
@@ -105,6 +105,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Skip writing benchmark_results_4.xlsx (only print + JSON).",
     )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print selected cases without model calls, index access or output files.",
+    )
     return p.parse_args(argv)
 
 
@@ -112,9 +117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
 
     import importlib.util as _ilu
-    _spec = _ilu.spec_from_file_location(
-        "eval_batch_grade", str(_TESTS / "eval_batch_grade.py")
-    )
+
+    _spec = _ilu.spec_from_file_location("eval_batch_grade", str(_TESTS / "eval_batch_grade.py"))
     _mod = _ilu.module_from_spec(_spec)
     sys.modules["eval_batch_grade"] = _mod
     _spec.loader.exec_module(_mod)  # type: ignore[union-attr]
@@ -122,15 +126,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from utils.config_loader import load_config  # noqa: PLC0415
     from utils.trial_registry import lookup as registry_lookup  # noqa: PLC0415
-
-    cfg = load_config()
-    if not cfg.effective_openai_api_key():
-        print(
-            "[run_batch_4] OPENAI_API_KEY is empty — set it in config.yaml "
-            "or via the env var before running.",
-            file=sys.stderr,
-        )
-        return 2
 
     selected = _SCENARIOS
     if args.scenario:
@@ -140,6 +135,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         if missing:
             print(f"[run_batch_4] unknown slug(s): {sorted(missing)}", file=sys.stderr)
             return 2
+
+    if args.top_k < 1:
+        print("--top-k must be at least 1", file=sys.stderr)
+        return 2
+
+    if args.dry_run:
+        print(f"DRY RUN: {len(selected)} cases, top-k={args.top_k}")
+        for scenario in selected:
+            print(scenario.slug)
+        return 0
+
+    cfg = load_config()
+    if not cfg.effective_openai_api_key():
+        print(
+            "[run_batch_4] OPENAI_API_KEY is empty — set the environment variable before running.",
+            file=sys.stderr,
+        )
+        return 2
 
     _RESULT_DIR.mkdir(parents=True, exist_ok=True)
     _GRADE_OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -159,7 +172,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         payload = _run_one(scenario, cfg, top_k=args.top_k)
         duration = time.monotonic() - started
         status = "OK" if not payload.get("error") else f"ERR: {payload['error'][:40]}"
-        canonical_in = "✓canonical_in_topK" if payload.get("canonical_in_top_k") else "✗ canonical_MISSING"
+        canonical_in = (
+            "✓canonical_in_topK" if payload.get("canonical_in_top_k") else "✗ canonical_MISSING"
+        )
         print(
             f"      {duration:6.2f}s · canonical={scenario.canonical_file} · "
             f"{canonical_in} · {status}"
@@ -208,6 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception:
                 # Fall back: load + re-save under the Batch-4 path.
                 from openpyxl import load_workbook  # type: ignore
+
                 wb = load_workbook(xlsx_path)
                 wb.save(_RESULT_XLSX)
                 xlsx_path.unlink(missing_ok=True)

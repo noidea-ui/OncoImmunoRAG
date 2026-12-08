@@ -21,12 +21,15 @@ import json
 import os
 import re
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Sequence
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
 
-from utils.config_loader import AppConfig, load_config, resolve_config_path
+from grading.provenance import select_source_chunks
+from utils.config_loader import AppConfig, load_config
+from utils.paths import data_path
 from utils.prompts import (
     discussion_section_rule,
     statistical_significance_rules,
@@ -165,6 +168,7 @@ def _normalize_design(value: object) -> StudyDesign:
             return v
     return "观察性"
 
+
 # Canonical ordering used by the downgrade rule engine.
 _GRADE_ORDER: tuple[OverallGrade, ...] = ("高", "中", "低", "极低")
 
@@ -198,6 +202,7 @@ def _normalize_risk(value: object) -> str:
             return k
     return "中"
 
+
 # --- pydantic model ---------------------------------------------------------
 
 
@@ -209,12 +214,10 @@ class GRADEResult(BaseModel):
     indirectness: RiskLevel = Field(description="间接性")
     imprecision: RiskLevel = Field(description="不精确性")
     publication_bias: RiskLevel = Field(description="发表偏倚")
-    confounding_by_subsequent_therapy: Confounding = Field(
-        description="后续治疗混杂"
-    )
+    confounding_by_subsequent_therapy: Confounding = Field(description="后续治疗混杂")
     study_design: StudyDesign = Field(description="研究设计")
     sample_size: int = Field(description="样本量")
-    effect_size: str = Field(description='效应量，如 HR=0.47, 95% CI 0.38-0.58')
+    effect_size: str = Field(description="效应量，如 HR=0.47, 95% CI 0.38-0.58")
     overall_grade: OverallGrade = Field(description="最终证据等级")
     grade_reasoning: str = Field(description="分级依据")
     # ---- composite-score fields (added by 2026-09 spec change) ---------
@@ -239,7 +242,7 @@ class GRADEResult(BaseModel):
 
 
 def _vector_db_path() -> Path:
-    return resolve_config_path().parent / "data" / "vector_db"
+    return data_path("vector_db")
 
 
 def _require_api_key(cfg: AppConfig) -> str:
@@ -255,7 +258,7 @@ def _require_api_key(cfg: AppConfig) -> str:
     return key
 
 
-def _build_llm(cfg: AppConfig) -> "OpenAI":
+def _build_llm(cfg: AppConfig) -> OpenAI:
     """Raw OpenAI SDK client (not llama-index wrapper, see query_engine)."""
     from openai import OpenAI  # lazy — keeps the offline regrade path importable
 
@@ -292,8 +295,7 @@ def _open_index(cfg: AppConfig):
         collection = client.get_collection("oncoimmuno_rag")
     except Exception as exc:
         raise RuntimeError(
-            f"Collection 'oncoimmuno_rag' missing from {db_path}. "
-            "Re-run the ingestion step."
+            f"Collection 'oncoimmuno_rag' missing from {db_path}. Re-run the ingestion step."
         ) from exc
     vector_store = ChromaVectorStore(chroma_collection=collection)
     return VectorStoreIndex.from_vector_store(
@@ -332,17 +334,10 @@ _STUDY_DESIGN_RULES = """\
 
 _CROSS_PAPER_PROMPT_GUARD = """\
 【跨文献隔离规则（关键：严禁跨文献提取）】
-1. 当上下文片段中包含多个不同文件名的文献时，必须先把片段按文件名归类。
-2. 提取 sample_size / effect_size 时，**只能**从与目标文献（见上方明示的
-   canonical_file_name）**同名**的片段中提取。其它片段里出现的 HR / N /
-   ORR 仅作为参考上下文，**禁止**复制到目标字段。
-3. 如果目标文献的片段里没有任何 N=… / patients / 例数 表达，且其上下文
-   未提供足够信息，sample_size 必须输出 0（留待人工或后处理兜底），
-   **严禁**用别的试验的数字填充。
-4. effect_size 同理：只允许使用目标文献片段中报告的 HR / ORR / pCR / OS
-   等指标；找不到时填 "未提及"。
-5. 在 grade_reasoning 中明确写出："本字段数据来源于 <canonical_file_name>"
-   以便审计。
+1. 如果提供了目标文件名，只使用随片段标出的来源，不把其他文献的数据归给目标试验。
+2. 即使同属一个文件，也必须区分论文作者报告的研究与引用的其他研究，区分结局和人群。
+3. 无法确认目标试验的 sample_size 时填 0；无法确认 effect_size 时填 "未提及"。
+4. 在 grade_reasoning 中指出数据所在片段和不确定之处，不声称完成原文核验。
 """
 
 
@@ -461,12 +456,16 @@ _EXTRACTION_INSTRUCTION = """\
 """
 
 
-def _format_chunks(chunks: Sequence[str]) -> str:
-    """Join chunks with stable separators so the LLM can reference positions."""
-    body = "\n\n".join(
-        f"[片段 {i + 1}]\n{c.strip()}" for i, c in enumerate(chunks) if c and c.strip()
+def _format_chunks(chunks: Sequence[str], source: str | None = None) -> str:
+    """Join chunks with stable separators and a caller-supplied source label."""
+    source_label = json.dumps(source, ensure_ascii=False) if source is not None else None
+    prefix = f"目标文件：{source_label}\n\n" if source_label is not None else ""
+    return prefix + "\n\n".join(
+        f"[片段 {i + 1}]"
+        + (f" 来源文件：{source_label}" if source_label is not None else "")
+        + f"\n{chunk.strip()}"
+        for i, chunk in enumerate(chunks)
     )
-    return body or "(无内容)"
 
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -498,7 +497,9 @@ _SAMPLE_SIZE_CHUNK_PATTERNS: tuple[re.Pattern[str], ...] = (
     ),
     re.compile(r"\b(\d[\d,]*)\s+(?:patients|subjects|participants)\b", re.I),
     re.compile(r"enrolled\s+(\d[\d,]*)\s+(?:patients|subjects|participants)", re.I),
-    re.compile(r"(\d[\d,]*)\s*例(?:患者|受试者)?", ),
+    re.compile(
+        r"(\d[\d,]*)\s*例(?:患者|受试者)?",
+    ),
 )
 
 
@@ -617,10 +618,7 @@ def apply_downgrade_rules(result: GRADEResult) -> GRADEResult:
         # Unknown design → start mid ("中") so unknown does not silently
         # inherit the strongest default.
         idx = _GRADE_ORDER.index("中")
-        baseline_note = (
-            f"基线等级 by study_design={result.study_design}: 中 "
-            f"(未知设计,默认中位)"
-        )
+        baseline_note = f"基线等级 by study_design={result.study_design}: 中 (未知设计,默认中位)"
 
     notes: list[str] = [baseline_note]
 
@@ -632,10 +630,7 @@ def apply_downgrade_rules(result: GRADEResult) -> GRADEResult:
         idx += 1
         notes.append(f"非 RCT (study_design={result.study_design}) → −1")
     elif result.study_design != "RCT":
-        notes.append(
-            f"非 RCT (study_design={result.study_design}) → 跳过 "
-            f"(已在基线扣过)"
-        )
+        notes.append(f"非 RCT (study_design={result.study_design}) → 跳过 (已在基线扣过)")
 
     if result.sample_size and result.sample_size < 300:
         idx += 1
@@ -643,10 +638,7 @@ def apply_downgrade_rules(result: GRADEResult) -> GRADEResult:
     elif not result.sample_size:
         # Trace the gap rather than silently skip — if this fires the
         # caller (or the chunk-fallback path) needs attention.
-        notes.append(
-            "样本量未知 (sample_size=0) → 跳过 < 300 降级 "
-            "(无法判定 imprecision)"
-        )
+        notes.append("样本量未知 (sample_size=0) → 跳过 < 300 降级 (无法判定 imprecision)")
 
     for domain in (
         "risk_of_bias",
@@ -668,14 +660,10 @@ def apply_downgrade_rules(result: GRADEResult) -> GRADEResult:
     notes.append(f"最终等级 = {new_grade}")
 
     new_reasoning = (
-        (result.grade_reasoning or "").strip()
-        + "\n\n[降级规则引擎]\n  - "
-        + "\n  - ".join(notes)
+        (result.grade_reasoning or "").strip() + "\n\n[降级规则引擎]\n  - " + "\n  - ".join(notes)
     ).strip()
 
-    return result.model_copy(
-        update={"overall_grade": new_grade, "grade_reasoning": new_reasoning}
-    )
+    return result.model_copy(update={"overall_grade": new_grade, "grade_reasoning": new_reasoning})
 
 
 # --- composite-score engine (deterministic Python mirror of system-prompt rules) ---
@@ -851,9 +839,7 @@ def _detect_strict_threshold_failure(reasoning: str | None) -> bool:
     if loose.search(text):
         return True
     # Numeric signature: a p>α inequality anywhere in reasoning.
-    p_vs_alpha = re.compile(
-        r"[Pp]\s*[=<>]\s*0?\.?\d+\s*[<>≥≤]\s*0?\.?\d+"
-    )
+    p_vs_alpha = re.compile(r"[Pp]\s*[=<>]\s*0?\.?\d+\s*[<>≥≤]\s*0?\.?\d+")
     if p_vs_alpha.search(text):
         return True
     return False
@@ -864,7 +850,7 @@ def _compute_composite_score_breakdown(
     *,
     strict_threshold_not_met: bool | None = None,
 ) -> tuple[float, str, dict]:
-    """Compute ``composite_score`` deterministically per the rules in :data:`_COMPOSITE_SCORE_RULES`.
+    """Compute ``composite_score`` according to :data:`_COMPOSITE_SCORE_RULES`.
 
     Implements rules 1-7 strictly — same algorithm the LLM is asked to follow
     in its system prompt. Used by :func:`grade_extraction` to *override* the
@@ -1111,8 +1097,8 @@ def _has_multiple_primary_endpoints(reasoning: str | None, effect_size: str | No
     if not reasoning and not effect_size:
         return False
     haystack = (
-        (reasoning or "") + " " + (effect_size or "")
-    ).replace(" ", "").replace("　", "").lower()
+        ((reasoning or "") + " " + (effect_size or "")).replace(" ", "").replace("　", "").lower()
+    )
 
     # (1) explicit "dual primary" markers
     if any(
@@ -1128,8 +1114,28 @@ def _has_multiple_primary_endpoints(reasoning: str | None, effect_size: str | No
         return True
 
     # (2) both PFS and OS mentioned
-    pfs_signals = ("pfs", "progression-free", "无进展生存", "dfs", "无复发生存", "disease-free", "recurrence-free")
-    os_signals = ("overall survival", "总生存", "总生存期", " os ", " os,", " os。", " os(", "os =" , "os<", "os>", "os ")
+    pfs_signals = (
+        "pfs",
+        "progression-free",
+        "无进展生存",
+        "dfs",
+        "无复发生存",
+        "disease-free",
+        "recurrence-free",
+    )
+    os_signals = (
+        "overall survival",
+        "总生存",
+        "总生存期",
+        " os ",
+        " os,",
+        " os。",
+        " os(",
+        "os =",
+        "os<",
+        "os>",
+        "os ",
+    )
     has_pfs = any(s.lower() in haystack for s in pfs_signals)
     has_os = any(s in haystack for s in os_signals)
     if has_pfs and has_os:
@@ -1155,10 +1161,7 @@ def _has_multiple_primary_endpoints(reasoning: str | None, effect_size: str | No
     # Multi-endpoint design usually has 2+ distinct thresholds between
     # 0.0001 and 0.05 — typical GRADE p-boundary range. Threshold like
     # 0.5+ are CI/Hazard ratios, not alpha boundaries, so we exclude them.
-    alpha_like = {
-        v for v in candidates
-        if v.startswith("0.0") and 0.0001 <= float(v) <= 0.05
-    }
+    alpha_like = {v for v in candidates if v.startswith("0.0") and 0.0001 <= float(v) <= 0.05}
     if len(alpha_like) >= 2:
         return True
     return False
@@ -1213,8 +1216,8 @@ def _apply_rct_floor(result: GRADEResult) -> tuple[GRADEResult, str | None]:
     if _has_rct_floor_exemption(result.grade_reasoning, result.effect_size):
         if result.imprecision == "高":
             note = (
-                f"[RCT-floor 豁免] 多主终点 + 关键终点未达, "
-                f"imprecision 维持=高 (正常扣分); floor 规则不适用"
+                "[RCT-floor 豁免] 多主终点 + 关键终点未达, "
+                "imprecision 维持=高 (正常扣分); floor 规则不适用"
             )
             return result, note
         new_result = result.model_copy(update={"imprecision": "高"})
@@ -1244,9 +1247,7 @@ def _apply_rct_floor(result: GRADEResult) -> tuple[GRADEResult, str | None]:
         f"无严重证据 → {', '.join(capped_fields)}"
     )
     return (
-        result.model_copy(
-            update={"imprecision": new_imprecision, "risk_of_bias": new_risk}
-        ),
+        result.model_copy(update={"imprecision": new_imprecision, "risk_of_bias": new_risk}),
         note,
     )
 
@@ -1257,10 +1258,10 @@ def _apply_rct_floor(result: GRADEResult) -> tuple[GRADEResult, str | None]:
 def grade_extraction(
     chunks: Sequence[str],
     *,
-    llm: "OpenAI" | None = None,
+    llm: OpenAI | None = None,
     cfg: AppConfig | None = None,
     canonical_file_name: str | None = None,
-    chunk_file_names: Sequence[str] | None = None,
+    chunk_file_names: Sequence[str | None] | None = None,
 ) -> GRADEResult:
     """Run LLM extraction over ``chunks`` then apply downgrade rules.
 
@@ -1274,25 +1275,25 @@ def grade_extraction(
             :mod:`utils.trial_registry`. Pass ``""`` to disable the
             registry for this call.
         chunk_file_names: Optional per-chunk ``file_name`` list (parallel
-            to ``chunks``). Reserved for future per-chunk overrides —
-            currently informational only.
+            to ``chunks``; None item means unknown). When a canonical file
+            and this list are both supplied, other/unknown files are excluded.
+            Missing per-chunk metadata leaves the input unverified.
 
     Returns:
         A fully populated :class:`GRADEResult` whose ``overall_grade`` and
         ``grade_reasoning`` reflect the rule-engine output (with any
         registry-driven overrides noted in the reasoning).
     """
+    selection = select_source_chunks(chunks, canonical_file_name, chunk_file_names)
+    chunks = selection.chunks
     cfg = cfg or load_config()
     if llm is None:
         llm = _build_llm(cfg)
 
-    if not chunks:
-        raise ValueError("grade_extraction requires at least one chunk")
-
     prompt = (
         _EXTRACTION_INSTRUCTION.format(n_chunks=len(chunks))
         + "\n\n"
-        + _format_chunks(chunks)
+        + _format_chunks(chunks, source=selection.source)
     )
 
     # ``complete`` returns a ``CompletionResponse`` with a ``.text`` field.
@@ -1310,20 +1311,9 @@ def grade_extraction(
     # rule engine recompute.
     raw.pop("overall_grade", None)
 
-    # Cross-paper sanity check (telemetry): if the retrieved chunks span
-    # more than one file_name, the prompt above will have already warned
-    # the LLM. Surface this fact in the saved reasoning so reviewers can
-    # audit cross-paper contamination quickly. (Pure-logic check — does
-    # not block grading.)
-    cross_paper_note: str | None = None
-    if chunk_file_names:
-        unique_sources = {fn for fn in chunk_file_names if fn}
-        if len(unique_sources) > 1:
-            cross_paper_note = (
-                f"[跨文献检索] 本场景 chunks 命中 {len(unique_sources)} 个不同 "
-                f"file_name: {sorted(unique_sources)}; 数据仅来自 "
-                f"canonical_file_name={canonical_file_name!r} 的片段"
-            )
+    # A clear cross-source HR conflict is withheld, rather than allowing
+    # other model fields or the scoring rules to turn it into a result.
+    selection.reject_foreign_only_hr(raw.get("effect_size"))
 
     # Defensive coercion: sample_size may come back as int / float / str.
     # Funnel everything through ``_coerce_sample_size`` so the rule engine's
@@ -1354,9 +1344,7 @@ def grade_extraction(
     # papers that happen to mention the trial).
     override_note: str | None = None
     if canonical_file_name:
-        resolved, source = resolve_study_design(
-            canonical_file_name, raw.get("study_design", "")
-        )
+        resolved, source = resolve_study_design(canonical_file_name, raw.get("study_design", ""))
         if source == "registry" and resolved != raw.get("study_design"):
             override_note = (
                 f"[试验注册表覆盖] canonical_file_name={canonical_file_name!r} "
@@ -1377,8 +1365,7 @@ def grade_extraction(
         if recovered:
             raw["sample_size"] = recovered
             sample_size_fallback_note = (
-                f"[样本量兜底] LLM 未返回有效样本量, "
-                f"从 chunks 正则匹配到 N={recovered}"
+                f"[样本量兜底] LLM 未返回有效样本量, 从 chunks 正则匹配到 N={recovered}"
             )
 
     # Final-authority registry override: when the trial registry has a
@@ -1448,8 +1435,6 @@ def grade_extraction(
     # cap, we recompute composite_score once more so the displayed value
     # matches the (now-relaxed) risk domains.
     rct_floor_note: str | None = None
-    pre_floor_design = result.study_design
-    pre_floor_size = result.sample_size
     try:
         capped_result, rct_floor_note = _apply_rct_floor(result)
         if rct_floor_note:
@@ -1472,11 +1457,9 @@ def grade_extraction(
         rct_floor_note = f"[RCT 评分下限失败] {type(exc).__name__}: {exc}"
 
     # Stash any rule-engine pre-notes (registry override / sample-size
-    # fallback / cross-paper warning) so they appear in ``grade_reasoning``
+    # fallback / source isolation) so they appear in ``grade_reasoning``
     # for human review.
-    extra_notes: list[str] = []
-    if cross_paper_note:
-        extra_notes.append(cross_paper_note)
+    extra_notes = [selection.note]
     if override_note:
         extra_notes.append(override_note)
     if sample_size_fallback_note:
@@ -1489,9 +1472,7 @@ def grade_extraction(
         result = result.model_copy(
             update={
                 "grade_reasoning": (
-                    (result.grade_reasoning or "").rstrip()
-                    + "\n"
-                    + "\n".join(extra_notes)
+                    (result.grade_reasoning or "").rstrip() + "\n" + "\n".join(extra_notes)
                 ).strip()
             }
         )
@@ -1513,11 +1494,7 @@ def grade_extraction(
         result = result.model_copy(
             update={
                 "overall_grade": bucket,
-                "grade_reasoning": (
-                    (result.grade_reasoning or "").rstrip()
-                    + "\n"
-                    + bucket_note
-                ),
+                "grade_reasoning": ((result.grade_reasoning or "").rstrip() + "\n" + bucket_note),
             }
         )
 

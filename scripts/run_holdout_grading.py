@@ -33,7 +33,6 @@ from llama_index.core.node_parser import SentenceSplitter  # noqa: E402
 from grading.grade_evaluator import GRADEResult, grade_extraction  # noqa: E402
 from utils.config_loader import load_config  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # Paper catalogue: the 5 holdout PDFs and the slugs we expose them under.
 # Files are intentionally identified by PII-style DOI numbers; readers
@@ -54,18 +53,14 @@ class HoldoutPaper:
 _HOLDOUT_PAPERS: tuple[HoldoutPaper, ...] = (
     HoldoutPaper(
         slug="IMvigor211",
-        title=(
-            "IMvigor211: Atezolizumab vs Chemotherapy in Platinum-Treated mUC "
-            "(Lancet 2018)"
-        ),
+        title=("IMvigor211: Atezolizumab vs Chemotherapy in Platinum-Treated mUC (Lancet 2018)"),
         pdf_path=_PROJECT_ROOT / "holdout" / "1-s2.0-S014067361733297X-main.pdf",
         canonical_file="1-s2.0-S014067361733297X-main.pdf",
     ),
     HoldoutPaper(
         slug="PIVOT-10",
         title=(
-            "PIVOT-10: Bempegaldesleukin + Nivolumab in 1L Advanced/Metastatic UC "
-            "(Urol Oncol 2024)"
+            "PIVOT-10: Bempegaldesleukin + Nivolumab in 1L Advanced/Metastatic UC (Urol Oncol 2024)"
         ),
         pdf_path=_PROJECT_ROOT / "holdout" / "1-s2.0-S1078143924006719-main.pdf",
         canonical_file="1-s2.0-S1078143924006719-main.pdf",
@@ -81,10 +76,7 @@ _HOLDOUT_PAPERS: tuple[HoldoutPaper, ...] = (
     ),
     HoldoutPaper(
         slug="DANUBE",
-        title=(
-            "DANUBE: Durvalumab ± Tremelimumab vs Chemotherapy in 1L mUC "
-            "(Lancet Oncol 2020)"
-        ),
+        title=("DANUBE: Durvalumab ± Tremelimumab vs Chemotherapy in 1L mUC (Lancet Oncol 2020)"),
         pdf_path=_PROJECT_ROOT / "holdout" / "1-s2.0-S1470204520305416-main.pdf",
         canonical_file="1-s2.0-S1470204520305416-main.pdf",
     ),
@@ -110,6 +102,7 @@ def _load_pdf_text(pdf_path: Path) -> str:
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
     try:
         import pypdf
+
         reader = pypdf.PdfReader(str(pdf_path))
         chunks: list[str] = []
         for page in reader.pages:
@@ -126,9 +119,7 @@ def _load_pdf_text(pdf_path: Path) -> str:
         ) from exc
 
 
-def _split_into_chunks(
-    text: str, *, chunk_size: int, chunk_overlap: int
-) -> list[str]:
+def _split_into_chunks(text: str, *, chunk_size: int, chunk_overlap: int) -> list[str]:
     if not text.strip():
         return []
     splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
@@ -155,9 +146,7 @@ def _grade_one(paper: HoldoutPaper, *, cfg, top_k: int, dry_run: bool) -> dict:
         chunk_overlap=cfg.chunk_overlap,
     )
     if not chunks:
-        raise RuntimeError(
-            f"No chunks extracted from {paper.pdf_path.name} — PDF parsing failed?"
-        )
+        raise RuntimeError(f"No chunks extracted from {paper.pdf_path.name} — PDF parsing failed?")
 
     used_chunks = chunks[: max(top_k, 1)]
 
@@ -224,14 +213,15 @@ def _print_console_summary(rows: list[dict]) -> None:
     for row in rows:
         g = row.get("grade") or {}
         score = g.get("composite_score", 0) if g else 0
-        if score >= 8.5: bucket = "高"
-        elif score >= 6.0: bucket = "中"
-        elif score >= 3.5: bucket = "低"
-        else: bucket = "极低"
-        status = (
-            "OK" if not row.get("error")
-            else f"ERR: {row['error'][:36]}"
-        )
+        if score >= 8.5:
+            bucket = "高"
+        elif score >= 6.0:
+            bucket = "中"
+        elif score >= 3.5:
+            bucket = "低"
+        else:
+            bucket = "极低"
+        status = "OK" if not row.get("error") else f"ERR: {row['error'][:36]}"
         n = g.get("sample_size", 0) if g else 0
         dur = f"{row.get('duration_s', 0):.2f}s"
         ov = g.get("overall_grade") or "—"
@@ -251,11 +241,23 @@ def _print_console_summary(rows: list[dict]) -> None:
 
 def _write_csv(rows: list[dict], path: Path) -> None:
     cols = [
-        "slug", "title", "pdf", "canonical_file",
-        "overall_grade", "study_design", "sample_size",
-        "risk_of_bias", "inconsistency", "indirectness", "imprecision",
-        "publication_bias", "confounding_by_subsequent_therapy",
-        "effect_size", "composite_score", "duration_s", "error",
+        "slug",
+        "title",
+        "pdf",
+        "canonical_file",
+        "overall_grade",
+        "study_design",
+        "sample_size",
+        "risk_of_bias",
+        "inconsistency",
+        "indirectness",
+        "imprecision",
+        "publication_bias",
+        "confounding_by_subsequent_therapy",
+        "effect_size",
+        "composite_score",
+        "duration_s",
+        "error",
     ]
     with path.open("w", encoding="utf-8", newline="") as fh:
         fh.write(",".join(cols) + "\n")
@@ -263,8 +265,15 @@ def _write_csv(rows: list[dict], path: Path) -> None:
             g = row.get("grade") or {}
             vals = []
             for c in cols:
-                if c in ("slug", "title", "pdf", "canonical_file",
-                         "composite_score", "duration_s", "error"):
+                if c in (
+                    "slug",
+                    "title",
+                    "pdf",
+                    "canonical_file",
+                    "composite_score",
+                    "duration_s",
+                    "error",
+                ):
                     v = row.get(c, "")
                 else:
                     v = g.get(c, "")
@@ -286,13 +295,17 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
     for row in rows:
         g = row.get("grade") or {}
         score = g.get("composite_score", 0)
-        if score >= 8.5: bucket = "高"
-        elif score >= 6.0: bucket = "中"
-        elif score >= 3.5: bucket = "低"
-        else: bucket = "极低"
+        if score >= 8.5:
+            bucket = "高"
+        elif score >= 6.0:
+            bucket = "中"
+        elif score >= 3.5:
+            bucket = "低"
+        else:
+            bucket = "极低"
         status = "✅" if not row.get("error") else f"❌ {row['error'][:60]}"
         effect = (g.get("effect_size") or "—").replace("|", "\\|")
-        title = row["title"][:80] + ("…" if len(row["title"]) > 80 else "")
+        row["title"][:80] + ("…" if len(row["title"]) > 80 else "")
         lines.append(
             f"| **{row['slug']}** "
             f"| **{g.get('overall_grade') or 'ERR'}** "
@@ -305,7 +318,7 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
         )
     lines += [
         "",
-        f"- 论文总数 **{len(rows)}** · 成功 **{sum(1 for r in rows if not r.get('error'))}** · 失败 **{sum(1 for r in rows if r.get('error'))}**",
+        f"- 论文总数 **{len(rows)}** · 成功 **{sum(1 for r in rows if not r.get('error'))}** · 失败 **{sum(1 for r in rows if r.get('error'))}**",  # noqa: E501
         "",
         "## 各论文明细",
         "",
@@ -316,8 +329,8 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
             f"### {row['slug']}",
             f"- 标题：{row['title']}",
             f"- PDF：`{row['pdf']}`",
-            f"- 等级：**{g.get('overall_grade', '—')}** · composite={g.get('composite_score', 0)} → bucket={bucket} · 设计：**{g.get('study_design', '—')}** · N = `{g.get('sample_size', 0)}`",
-            f"- 偏倚 / 不一致 / 间接 / 不精确 / 发表偏倚：{g.get('risk_of_bias', '—')} / {g.get('inconsistency', '—')} / {g.get('indirectness', '—')} / {g.get('imprecision', '—')} / {g.get('publication_bias', '—')}",
+            f"- 等级：**{g.get('overall_grade', '—')}** · composite={g.get('composite_score', 0)} → bucket={bucket} · 设计：**{g.get('study_design', '—')}** · N = `{g.get('sample_size', 0)}`",  # noqa: E501
+            f"- 偏倚 / 不一致 / 间接 / 不精确 / 发表偏倚：{g.get('risk_of_bias', '—')} / {g.get('inconsistency', '—')} / {g.get('indirectness', '—')} / {g.get('imprecision', '—')} / {g.get('publication_bias', '—')}",  # noqa: E501
             f"- 后续治疗混杂：{g.get('confounding_by_subsequent_therapy', '—')}",
             f"- 效应量：`{g.get('effect_size', '—')}`",
             "",
@@ -341,11 +354,14 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
-        "--slug", nargs="*",
+        "--slug",
+        nargs="*",
         help="只跑指定 slug（默认全部 5）",
     )
     p.add_argument(
-        "--top-k", type=int, default=12,
+        "--top-k",
+        type=int,
+        default=12,
         help="每篇 PDF 喂给 LLM 的 chunk 数（默认 12）",
     )
     p.add_argument(
@@ -368,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run and not cfg.effective_openai_api_key():
         print(
             "[holdout-grading] OPENAI_API_KEY 未配置 — 用 --dry-run 跳过 LLM，"
-            "或在 config.yaml / env 配置 key",
+            "或设置 OPENAI_API_KEY 环境变量",
             file=sys.stderr,
         )
         return 2
@@ -390,7 +406,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     print("=" * 100)
-    print(f"{'holdout/5 论文 GRADE 分级 · ' + ('LIVE LLM' if not args.dry_run else 'DRY RUN'):^100}")
+    print(
+        f"{'holdout/5 论文 GRADE 分级 · ' + ('LIVE LLM' if not args.dry_run else 'DRY RUN'):^100}"
+    )
     print("=" * 100)
     for p in selected:
         flag = p.pdf_path.is_file()
@@ -428,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
     _write_markdown(rows, generated_at, md_path)
 
     _print_console_summary(rows)
-    print(f"\n输出：")
+    print("\n输出：")
     print(f"  · 每篇 JSON   → {out_dir}/<slug>.json")
     print(f"  · 汇总 CSV    → {csv_path}")
     print(f"  · 汇总 Markdown → {md_path}")

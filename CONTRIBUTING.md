@@ -165,7 +165,7 @@ docs/T-014-interfaces-update
 
 | 调用 | 风险 |
 |---|---|
-| `vector_store.build_index()` | `reset=True` 是**默认值**，会**删除并重建** `data/vector_db` |
+| `vector_store.build_index()` | 只写新目录或空目录；不要手动覆盖运行中的数据库 |
 | `clear_temp_collection()` | 删除临时 collection |
 
 ### 绝对禁止

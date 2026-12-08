@@ -43,7 +43,6 @@ from llama_index.core.node_parser import SentenceSplitter  # noqa: E402
 from grading.grade_evaluator import GRADEResult, grade_extraction  # noqa: E402
 from utils.config_loader import load_config  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # Paper catalogue: the 5 verification PDFs and the slugs we expose them under
 # ---------------------------------------------------------------------------
@@ -98,10 +97,7 @@ _VERIFICATION_PAPERS: tuple[VerificationPaper, ...] = (
     ),
     VerificationPaper(
         slug="SWOG-S1605",
-        title=(
-            "SWOG S1605: Phase 2 Atezolizumab in BCG-Unresponsive HR-NMIBC "
-            "(2024)"
-        ),
+        title=("SWOG S1605: Phase 2 Atezolizumab in BCG-Unresponsive HR-NMIBC (2024)"),
         pdf_path=_PROJECT_ROOT / "verification" / "nihms-1939489.pdf",
         canonical_file="nihms-1939489.pdf",
     ),
@@ -125,6 +121,7 @@ def _load_pdf_text(pdf_path: Path) -> str:
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
     try:
         import pypdf  # local import — keeps module importable without pypdf
+
         reader = pypdf.PdfReader(str(pdf_path))
         chunks: list[str] = []
         for page in reader.pages:
@@ -137,8 +134,7 @@ def _load_pdf_text(pdf_path: Path) -> str:
         return "\n\n".join(chunks)
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError(
-            "pypdf is required to read verification PDFs — install with "
-            "`pip install pypdf`"
+            "pypdf is required to read verification PDFs — install with `pip install pypdf`"
         ) from exc
 
 
@@ -183,9 +179,7 @@ def _grade_one(paper: VerificationPaper, *, cfg, top_k: int, dry_run: bool) -> d
     # The grader hard-asserts ``len(chunks) > 0``; if the PDF text came out
     # empty, surface a clear error rather than letting the LLM step crash.
     if not chunks:
-        raise RuntimeError(
-            f"No chunks extracted from {paper.pdf_path.name} — PDF parsing failed?"
-        )
+        raise RuntimeError(f"No chunks extracted from {paper.pdf_path.name} — PDF parsing failed?")
 
     # Use up to ``top_k`` chunks (default 12 to cover abstract + results +
     # conclusions + endpoints — these trials report 1–3 primary endpoints
@@ -252,17 +246,11 @@ def _print_console_summary(rows: list[dict]) -> None:
     print(bar)
     print(f"{'Verification GRADE grading summary · 5 papers':^100}")
     print(bar)
-    print(
-        f"{'slug':<18} {'grade':<6} {'design':<10} {'N':>6} "
-        f"{'duration':>8}  status"
-    )
+    print(f"{'slug':<18} {'grade':<6} {'design':<10} {'N':>6} {'duration':>8}  status")
     print("-" * 100)
     for row in rows:
         g = row.get("grade") or {}
-        status = (
-            "OK" if not row.get("error")
-            else f"ERR: {row['error'][:36]}"
-        )
+        status = "OK" if not row.get("error") else f"ERR: {row['error'][:36]}"
         n = g.get("sample_size", 0) if g else 0
         dur = f"{row.get('duration_s', 0):.2f}s"
         print(
@@ -333,7 +321,7 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
         g = row.get("grade") or {}
         status = "✅" if not row.get("error") else f"❌ {row['error'][:60]}"
         effect = (g.get("effect_size") or "—").replace("|", "\\|")
-        title = row["title"][:80] + ("…" if len(row["title"]) > 80 else "")
+        row["title"][:80] + ("…" if len(row["title"]) > 80 else "")
         lines.append(
             f"| **{row['slug']}** "
             f"| **{g.get('overall_grade') or 'ERR'}** "
@@ -345,7 +333,7 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
         )
     lines += [
         "",
-        f"- 论文总数 **{len(rows)}** · 成功 **{sum(1 for r in rows if not r.get('error'))}** · 失败 **{sum(1 for r in rows if r.get('error'))}**",
+        f"- 论文总数 **{len(rows)}** · 成功 **{sum(1 for r in rows if not r.get('error'))}** · 失败 **{sum(1 for r in rows if r.get('error'))}**",  # noqa: E501
         "",
         "## 各论文明细",
         "",
@@ -356,8 +344,8 @@ def _write_markdown(rows: list[dict], generated_at: str, path: Path) -> None:
             f"### {row['slug']}",
             f"- 标题：{row['title']}",
             f"- PDF：`{row['pdf']}`",
-            f"- 等级：**{g.get('overall_grade', '—')}** · 设计：**{g.get('study_design', '—')}** · N = `{g.get('sample_size', 0)}`",
-            f"- 偏倚 / 不一致 / 间接 / 不精确 / 发表偏倚：{g.get('risk_of_bias', '—')} / {g.get('inconsistency', '—')} / {g.get('indirectness', '—')} / {g.get('imprecision', '—')} / {g.get('publication_bias', '—')}",
+            f"- 等级：**{g.get('overall_grade', '—')}** · 设计：**{g.get('study_design', '—')}** · N = `{g.get('sample_size', 0)}`",  # noqa: E501
+            f"- 偏倚 / 不一致 / 间接 / 不精确 / 发表偏倚：{g.get('risk_of_bias', '—')} / {g.get('inconsistency', '—')} / {g.get('indirectness', '—')} / {g.get('imprecision', '—')} / {g.get('publication_bias', '—')}",  # noqa: E501
             f"- 后续治疗混杂：{g.get('confounding_by_subsequent_therapy', '—')}",
             f"- 效应量：`{g.get('effect_size', '—')}`",
             "",
@@ -386,7 +374,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="只跑指定 slug（可多次给，默认全部 5 个）",
     )
     p.add_argument(
-        "--top-k", type=int, default=12,
+        "--top-k",
+        type=int,
+        default=12,
         help="每篇 PDF 喂给 LLM 的 chunk 数（默认 12）",
     )
     p.add_argument(
@@ -409,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run and not cfg.effective_openai_api_key():
         print(
             "[verify-grading] OPENAI_API_KEY 未配置 — 用 --dry-run 跳过 LLM，"
-            "或在 config.yaml / env 配置 key",
+            "或设置 OPENAI_API_KEY 环境变量",
             file=sys.stderr,
         )
         return 2
@@ -431,7 +421,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     print("=" * 100)
-    print(f"{'verification/5 论文 GRADE 分级 · ' + ('LIVE LLM' if not args.dry_run else 'DRY RUN'):^100}")
+    print(
+        f"{'verification/5 论文 GRADE 分级 · ' + ('LIVE LLM' if not args.dry_run else 'DRY RUN'):^100}"  # noqa: E501
+    )
     print("=" * 100)
     for p in selected:
         flag = p.pdf_path.is_file()
@@ -470,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     _write_markdown(rows, generated_at, md_path)
 
     _print_console_summary(rows)
-    print(f"\n输出：")
+    print("\n输出：")
     print(f"  · 每篇 JSON   → {out_dir}/<slug>.json")
     print(f"  · 汇总 CSV    → {csv_path}")
     print(f"  · 汇总 Markdown → {md_path}")

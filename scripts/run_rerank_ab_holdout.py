@@ -31,7 +31,9 @@ computed for both arms.
 
 from __future__ import annotations
 
+import argparse
 import json
+import re as _re
 import sys
 import time
 from dataclasses import dataclass
@@ -53,7 +55,6 @@ from retrieval.selector import (  # noqa: E402
     set_rerank_enabled_default,
 )
 from utils.config_loader import load_config  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # 1) Paper catalogue (mirrors run_holdout_grading)
@@ -111,7 +112,7 @@ _HOLDOUT_PAPERS: tuple[HoldoutPaper, ...] = (
 class GoldLabel:
     """Clinical ground truth for one paper (assigned by human reviewer)."""
 
-    expected_design: str      # one of the GRADE StudyDesign literals
+    expected_design: str  # one of the GRADE StudyDesign literals
     expected_overall_grade: str  # one of 高 / 中 / 低 / 极低
     rationale: str
 
@@ -141,8 +142,7 @@ _GOLD: dict[str, GoldLabel] = {
         # Single-arm Phase 2, N=188. GRADE baseline 低, N<300 → 极低.
         expected_overall_grade="极低",
         rationale=(
-            "Single-arm Phase 2, N=188. Per GRADE, 单臂 baseline 低, "
-            "N<300 进一步降级 → 极低."
+            "Single-arm Phase 2, N=188. Per GRADE, 单臂 baseline 低, N<300 进一步降级 → 极低."
         ),
     ),
     "CheckMate-275": GoldLabel(
@@ -151,8 +151,7 @@ _GOLD: dict[str, GoldLabel] = {
         # Single-arm Phase 2, N=270. Baseline 低, N<300 → 极低.
         expected_overall_grade="极低",
         rationale=(
-            "Single-arm Phase 2, N=270 (evaluable 265). Per GRADE, 单臂 "
-            "baseline 低, N<300 → 极低."
+            "Single-arm Phase 2, N=270 (evaluable 265). Per GRADE, 单臂 baseline 低, N<300 → 极低."
         ),
     ),
     "DANUBE": GoldLabel(
@@ -193,22 +192,24 @@ _GOLD: dict[str, GoldLabel] = {
 
 # Section-classification regex bank — mirrored from
 # ingestion.pdf_parser to avoid an ingest-time import cost.
-import re as _re
 
 _SECTION_PRIMARY = "primary"
 _SECTION_SECONDARY = "secondary"
 _SECTION_UNKNOWN = "unknown"
 
-_SECTION_RULES: list[tuple["_re.Pattern[str]", str]] = [
+_SECTION_RULES: list[tuple[_re.Pattern[str], str]] = [
     (_re.compile(r"(?im)^\s*abstract\b[ \t]*[:.]?[ \t]*$"), _SECTION_PRIMARY),
     (_re.compile(r"(?im)^\s*results?\b[ \t]*[:.]?[ \t]*$"), _SECTION_PRIMARY),
     (_re.compile(r"(?im)^\s*conclusions?\b[ \t]*[:.]?[ \t]*$"), _SECTION_PRIMARY),
     (_re.compile(r"(?im)^\s*background\b[ \t]*[:.]?[ \t]*$"), _SECTION_SECONDARY),
     (_re.compile(r"(?im)^\s*introduction\b[ \t]*[:.]?[ \t]*$"), _SECTION_SECONDARY),
-    (_re.compile(
-        r"(?im)^\s*(?:patients?|subjects?|materials?)\s+and\s+methods?\b"
-        r"[ \t]*[:.]?[ \t]*$"
-    ), _SECTION_SECONDARY),
+    (
+        _re.compile(
+            r"(?im)^\s*(?:patients?|subjects?|materials?)\s+and\s+methods?\b"
+            r"[ \t]*[:.]?[ \t]*$"
+        ),
+        _SECTION_SECONDARY,
+    ),
     (_re.compile(r"(?im)^\s*methods?\b[ \t]*[:.]?[ \t]*$"), _SECTION_SECONDARY),
     (_re.compile(r"(?im)^\s*discussion\b[ \t]*[:.]?[ \t]*$"), _SECTION_SECONDARY),
     (_re.compile(r"(?im)^\s*references?\b[ \t]*[:.]?[ \t]*$"), _SECTION_SECONDARY),
@@ -243,6 +244,7 @@ def _classify_sections(text: str) -> dict[str, str]:
 
 def _load_pdf_text(pdf_path: Path) -> str:
     import pypdf
+
     reader = pypdf.PdfReader(str(pdf_path))
     chunks: list[str] = []
     for page in reader.pages:
@@ -255,9 +257,7 @@ def _load_pdf_text(pdf_path: Path) -> str:
     return "\n\n".join(chunks)
 
 
-def _split_with_sections(
-    text: str, *, chunk_size: int, chunk_overlap: int, file_name: str
-) -> list:
+def _split_with_sections(text: str, *, chunk_size: int, chunk_overlap: int, file_name: str) -> list:
     """Chunk text via SentenceSplitter, then attach section_type metadata."""
     info = _classify_sections(text)
     spans = info["spans"]
@@ -357,13 +357,9 @@ def _run_arm(
         "duration_s": round(time.monotonic() - started, 3),
         "n_over_fetch": len(over_fetch_pool),
         "n_top_k": len(top_k_chunks),
-        "top_k_section_types": [
-            (h.node.metadata.get("section_type", "?"))
-            for h in top_k_chunks
-        ],
+        "top_k_section_types": [(h.node.metadata.get("section_type", "?")) for h in top_k_chunks],
         "top_k_first_50chars": [
-            (h.node.get_content()[:50].replace("\n", " "))
-            for h in top_k_chunks
+            (h.node.get_content()[:50].replace("\n", " ")) for h in top_k_chunks
         ],
         "grade": grade_dict,
         "error": error,
@@ -376,9 +372,12 @@ def _run_arm(
 
 
 def _bucket(score: float) -> str:
-    if score >= 8.5: return "高"
-    if score >= 6.0: return "中"
-    if score >= 3.5: return "低"
+    if score >= 8.5:
+        return "高"
+    if score >= 6.0:
+        return "中"
+    if score >= 3.5:
+        return "低"
     return "极低"
 
 
@@ -414,10 +413,12 @@ def _summarize_one(paper: HoldoutPaper, arm_off: dict, arm_on: dict) -> dict:
             "effect_size": g_on.get("effect_size"),
         },
         "design_match_off": g_off.get("study_design") == _GOLD[paper.slug].expected_design,
-        "design_match_on":  g_on.get("study_design") == _GOLD[paper.slug].expected_design,
-        "grade_match_off":  g_off.get("overall_grade") == _GOLD[paper.slug].expected_overall_grade,
-        "grade_match_on":   g_on.get("overall_grade") == _GOLD[paper.slug].expected_overall_grade,
-        "score_delta": round((g_on.get("composite_score", 0) or 0) - (g_off.get("composite_score", 0) or 0), 2),
+        "design_match_on": g_on.get("study_design") == _GOLD[paper.slug].expected_design,
+        "grade_match_off": g_off.get("overall_grade") == _GOLD[paper.slug].expected_overall_grade,
+        "grade_match_on": g_on.get("overall_grade") == _GOLD[paper.slug].expected_overall_grade,
+        "score_delta": round(
+            (g_on.get("composite_score", 0) or 0) - (g_off.get("composite_score", 0) or 0), 2
+        ),
     }
 
 
@@ -427,10 +428,18 @@ def _summarize_one(paper: HoldoutPaper, arm_off: dict, arm_on: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Compare reranking arms on the holdout cases.")
+    parser.add_argument("--dry-run", action="store_true", help="Print the cases, then exit.")
+    if parser.parse_args(argv).dry_run:
+        print(f"DRY RUN: {len(_HOLDOUT_PAPERS)} cases, two arms per case")
+        for paper in _HOLDOUT_PAPERS:
+            print(paper.slug)
+        return 0
+
     cfg = load_config()
     if not cfg.effective_openai_api_key():
         print(
-            "[rerank-ab] OPENAI_API_KEY 未配置 — 请在 config.yaml / env 中设置",
+            "[rerank-ab] OPENAI_API_KEY 未配置 — 请设置同名环境变量",
             file=sys.stderr,
         )
         return 2
@@ -446,17 +455,25 @@ def main(argv: list[str] | None = None) -> int:
     for paper in _HOLDOUT_PAPERS:
         print(f"\n>>> {paper.slug}")
         arm_off = _run_arm(paper, cfg=cfg, rerank_enabled=False, top_k=12)
-        arm_on  = _run_arm(paper, cfg=cfg, rerank_enabled=True,  top_k=12)
+        arm_on = _run_arm(paper, cfg=cfg, rerank_enabled=True, top_k=12)
         row = _summarize_one(paper, arm_off, arm_on)
         summary_rows.append(row)
 
         # Compact per-paper report
         print(f"  top-K section types: OFF={arm_off['top_k_section_types']}")
         print(f"                         ON ={arm_on['top_k_section_types']}")
-        print(f"  study_design     : OFF={row['off']['study_design']:<10}  ON={row['on']['study_design']:<10}  gold={row['gold_expected_design']}")
-        print(f"  overall_grade    : OFF={row['off']['overall_grade']:<4}    ON={row['on']['overall_grade']:<4}    gold={row['gold_expected_overall_grade']}")
-        print(f"  composite_score  : OFF={row['off']['composite_score']:>5}    ON={row['on']['composite_score']:>5}    bucket: OFF={row['off']['bucket']:<4}  ON={row['on']['bucket']}")
-        print(f"  sample_size      : OFF={row['off']['sample_size']:<6}    ON={row['on']['sample_size']:<6}")
+        print(
+            f"  study_design     : OFF={row['off']['study_design']:<10}  ON={row['on']['study_design']:<10}  gold={row['gold_expected_design']}"  # noqa: E501
+        )
+        print(
+            f"  overall_grade    : OFF={row['off']['overall_grade']:<4}    ON={row['on']['overall_grade']:<4}    gold={row['gold_expected_overall_grade']}"  # noqa: E501
+        )
+        print(
+            f"  composite_score  : OFF={row['off']['composite_score']:>5}    ON={row['on']['composite_score']:>5}    bucket: OFF={row['off']['bucket']:<4}  ON={row['on']['bucket']}"  # noqa: E501
+        )
+        print(
+            f"  sample_size      : OFF={row['off']['sample_size']:<6}    ON={row['on']['sample_size']:<6}"  # noqa: E501
+        )
         print(f"  effect_size      : OFF={row['off']['effect_size']}")
         print(f"                    : ON ={row['on']['effect_size']}")
         print(f"  Δ score (ON-OFF) : {row['score_delta']:+.2f}")
@@ -470,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
                     "title": paper.title,
                     "generated_at": datetime.now(timezone.utc).isoformat(),
                     "arm_off": arm_off,
-                    "arm_on":  arm_on,
+                    "arm_on": arm_on,
                     "summary": row,
                 },
                 ensure_ascii=False,
@@ -487,25 +504,29 @@ def main(argv: list[str] | None = None) -> int:
 
     n = len(summary_rows)
     design_correct_off = sum(1 for r in summary_rows if r["design_match_off"])
-    design_correct_on  = sum(1 for r in summary_rows if r["design_match_on"])
-    grade_correct_off  = sum(1 for r in summary_rows if r["grade_match_off"])
-    grade_correct_on   = sum(1 for r in summary_rows if r["grade_match_on"])
-    topk_differs       = sum(1 for r in summary_rows if r["top_k_differs"])
-    grade_changed      = sum(1 for r in summary_rows if r["off"]["overall_grade"] != r["on"]["overall_grade"])
+    design_correct_on = sum(1 for r in summary_rows if r["design_match_on"])
+    grade_correct_off = sum(1 for r in summary_rows if r["grade_match_off"])
+    grade_correct_on = sum(1 for r in summary_rows if r["grade_match_on"])
+    topk_differs = sum(1 for r in summary_rows if r["top_k_differs"])
+    grade_changed = sum(
+        1 for r in summary_rows if r["off"]["overall_grade"] != r["on"]["overall_grade"]
+    )
 
     print(f"  top-K composition differs (ON vs OFF) : {topk_differs}/{n}")
     print(f"  overall_grade flipped (ON vs OFF)     : {grade_changed}/{n}")
     print()
-    print(f"  study_design agreement with gold:")
-    print(f"    OFF: {design_correct_off}/{n}  ({100*design_correct_off/n:.0f}%)")
-    print(f"    ON : {design_correct_on }/{n}  ({100*design_correct_on /n:.0f}%)")
-    print(f"  overall_grade agreement with gold:")
-    print(f"    OFF: {grade_correct_off}/{n}  ({100*grade_correct_off/n:.0f}%)")
-    print(f"    ON : {grade_correct_on }/{n}  ({100*grade_correct_on /n:.0f}%)")
+    print("  study_design agreement with gold:")
+    print(f"    OFF: {design_correct_off}/{n}  ({100 * design_correct_off / n:.0f}%)")
+    print(f"    ON : {design_correct_on}/{n}  ({100 * design_correct_on / n:.0f}%)")
+    print("  overall_grade agreement with gold:")
+    print(f"    OFF: {grade_correct_off}/{n}  ({100 * grade_correct_off / n:.0f}%)")
+    print(f"    ON : {grade_correct_on}/{n}  ({100 * grade_correct_on / n:.0f}%)")
     print()
-    print(f"  composite_score Δ (ON − OFF) range: "
-          f"min={min(r['score_delta'] for r in summary_rows):+.2f}, "
-          f"max={max(r['score_delta'] for r in summary_rows):+.2f}")
+    print(
+        f"  composite_score Δ (ON − OFF) range: "
+        f"min={min(r['score_delta'] for r in summary_rows):+.2f}, "
+        f"max={max(r['score_delta'] for r in summary_rows):+.2f}"
+    )
 
     # Persist aggregate summary
     (out_dir / "_summary.json").write_text(
@@ -516,9 +537,9 @@ def main(argv: list[str] | None = None) -> int:
                 "top_k_differs": topk_differs,
                 "grade_flipped_between_arms": grade_changed,
                 "design_accuracy_off": f"{design_correct_off}/{n}",
-                "design_accuracy_on":  f"{design_correct_on }/{n}",
-                "grade_accuracy_off":  f"{grade_correct_off}/{n}",
-                "grade_accuracy_on":   f"{grade_correct_on }/{n}",
+                "design_accuracy_on": f"{design_correct_on}/{n}",
+                "grade_accuracy_off": f"{grade_correct_off}/{n}",
+                "grade_accuracy_on": f"{grade_correct_on}/{n}",
                 "rows": summary_rows,
             },
             ensure_ascii=False,
@@ -526,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         encoding="utf-8",
     )
-    print(f"\n结果输出：")
+    print("\n结果输出：")
     print(f"  · 每篇 A/B JSON → {out_dir}/<slug>.json")
     print(f"  · 汇总        → {out_dir}/_summary.json")
     return 0

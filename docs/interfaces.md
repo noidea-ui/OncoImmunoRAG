@@ -122,12 +122,12 @@
 
 | 符号 | 签名 |
 |---|---|
-| `build_index` | `(*, reset: bool = True, collection_name: str = _DEFAULT_COLLECTION_NAME) -> tuple[VectorStoreIndex, list[Document]]` |
+| `build_index` | `(*, output: Path \| None = None, collection_name: str = _DEFAULT_COLLECTION_NAME) -> tuple[VectorStoreIndex, list[Document]]` |
 | `run_self_test` | `(index: VectorStoreIndex) -> None` |
 | `_DEFAULT_COLLECTION_NAME` | `"oncoimmuno_rag"` |
 
-**⚠️ 副作用（高危）**：`reset=True`（**默认值**）会调用 `_reset_vector_db(path)` **删除并重建 `data/vector_db`**。调用前必须确认。
-**数据库位置**：`resolve_config_path().parent / "data" / "vector_db"`
+**写入边界**：仅在新目录或空目录构建，既有索引不会被删除。测试新索引可使用 `--output`，原库使用单独的追加模块。
+**数据库位置**：默认仓库的 `data/vector_db`；可用 `ONCO_DATA_DIR` 指定数据根。
 
 ---
 
@@ -142,10 +142,10 @@
 | `get_rerank_enabled_default` | `() -> bool` |
 | `set_rerank_enabled_default` | `(enabled: bool) -> None` |
 
-**模块级全局状态**：`rerank_hits` 由 `get/set_rerank_enabled_default` 控制的**进程级开关**。测试中修改会影响同进程内其他用例 → **必须恢复原值**。
+**默认值**：脚本可用模块级开关。应用的 `QueryEngine.set_rerank_enabled` 只影响该实例。
 
 **⚠️ 已知缺陷**
-- `per_file_cap` 被回填循环**完全绕过**：top_k=5/8/12/25 实测单篇占比均 **100%** → ISSUE-020
+- 普通检索允许单篇回填；跨论文问答使用独立严格来源上限，候选不足时返回更少摘录。
 - 返回的 `NodeWithScore` 无类型标注，且**没有 `.get()`**，元数据在 `.metadata`
 - **零测试覆盖**
 
@@ -153,31 +153,31 @@
 
 ## retrieval.query_engine
 
-**唯一职责**：检索编排。**不发 LLM 请求**（其 `query()` 不可用，见下）。
+**职责**：检索编排与带来源的研究摘要。只有 `query()` 在找到可标识摘录后调用模型。
 
 | 符号 | 签名 |
 |---|---|
 | `QueryEngine.from_config` | `(cls, cfg) -> QueryEngine` |
-| `QueryEngine.retrieve` | `(self, question: str, *, canonical_file: str \| None = None) -> list` |
+| `QueryEngine.retrieve` | `(self, question: str, *, canonical_file: str \| None = None, diversify: bool = False) -> list` |
 | `QueryEngine.set_rerank_enabled` | `(self, enabled: bool) -> None` |
 | `QueryEngine.get_rerank_enabled` | `(self) -> bool` |
 | `QueryResult` | dataclass：`sources: list[str]`、`source_nodes: object` |
 
 **⚠️ 调用方必须知道的四条约束**
 
-1. **没有 `query()` 方法。** 实测公开方法仅 `['from_config','get_rerank_enabled','retrieve','set_rerank_enabled']`。`query` 误缩进在私有类 `_NodeWithScore` 内 → ISSUE-008，跨研究综合**不可用**。
+1. **`QueryEngine.query()` 返回 `QueryResult`**；模块级 `query()` 返回 `(answer, sources)`。引用必须映射到已检索摘录，不代表临床查证。
 2. **`top_k` 不是参数。** 它是构造时固定的 `self._top_k`（默认 **5**）。传 `top_k=` 抛 `TypeError`。
 3. **返回值是 llama-index 原生 `NodeWithScore`**，元数据在 `.metadata` 属性，**不支持 `.get()`**。与模块内的私有类 `_NodeWithScore` **同名不同物**。
 4. **`from_config` 成本高**：冷启动加载 1.3 GB 嵌入模型，实测 **58.8s**。测试中应 mock。
 
 **构造副作用**：连接 ChromaDB、加载嵌入模型、可能联网下载。
-**零测试覆盖**。
+检索与摘要的离线测试使用合成摘录和模拟模型。
 
 ---
 
 ## retrieval.temp_indexer
 
-**唯一职责**：会话级临时 collection，支持上传 PDF 即时检索。
+**职责**：显式创建的临时向量索引。Web 单篇上传/PubMed 评估不调用这个进程共享接口。
 
 | 符号 | 签名 |
 |---|---|
@@ -190,7 +190,7 @@
 
 `TempIndexResult`：`chunks: list[str]`、`collection_name: str = ''`、`file_name: str = ''`、`metadata: dict`
 
-**⚠️ 分层倒置**：本模块（检索层）导入 `grading.grade_evaluator`（评分层）。
+评分调用只出现在使用示例，不是本模块运行时依赖。
 **副作用**：读写临时 Chroma collection。`clear_temp_collection` **删除**该 collection。
 
 ---
@@ -220,8 +220,14 @@
 
 | 符号 | 签名 |
 |---|---|
-| `grade_extraction` | `(chunks: Sequence[str], *, llm: OpenAI \| None = None, cfg: AppConfig \| None = None, canonical_file_name: str \| None = None, chunk_file_names: Sequence[str] \| None = None) -> GRADEResult` |
+| `grade_extraction` | `(chunks: Sequence[str], *, llm: OpenAI \| None = None, cfg: AppConfig \| None = None, canonical_file_name: str \| None = None, chunk_file_names: Sequence[str \| None] \| None = None) -> GRADEResult` |
 | `GRADEResult` | pydantic，13 字段（见下） |
+
+若同时传入目标文件名和逐段来源，只把来源标识与目标完全相同的非空片段发送给模型。
+排除来源不同或未知的片段；列表长度不匹配或没有可归到目标的非空片段时，在调用模型前抛出
+`ValueError`。若提取结果中的显式 HR 只在已排除的片段中出现，则不返回本次评分。
+为兼容旧调用，未同时提供目标和逐段来源时仍可运行，但结果会注明来源未核验。文件隔离不等于
+研究、人群、结局或数值归属核验，也不能区分上游标成完全同名的两份文献。
 
 **`GRADEResult` 字段**
 
@@ -266,8 +272,9 @@
 
 ## src.cli
 
-**占位符，无可用接口。** 打印 `"placeholder. Add subcommands for ingest / query / evaluate."`。
-⚠️ README 的 `poetry run oncoimmuno-rag` **无效**（`package-mode = false`，无 console script）。
+使用 `PYTHONPATH=src poetry run python -m cli doctor` 离线检查配置；
+`PYTHONPATH=src poetry run python -m cli query "研究问题"` 在已构建数据库和已配置密钥时调用检索。
+目录安装模式不提供 `oncoimmuno-rag` console script。
 
 ---
 

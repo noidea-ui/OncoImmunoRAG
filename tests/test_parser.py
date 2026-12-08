@@ -11,12 +11,17 @@ Run directly::
 …or as a pytest case from the project root::
 
     pytest tests/test_parser.py -s
+
+The pytest case uses a generated PDF; the direct preview uses local papers.
 """
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 # Allow `python tests/test_parser.py` to resolve `ingestion` / `utils` packages
 # without requiring an editable install. pytest already does this via
@@ -64,16 +69,11 @@ def run_first_pdf_preview() -> None:
     print(f"Path     : {pdf}")
 
     cfg = load_config()
-    print(
-        f"Config   : chunk_size={cfg.chunk_size}, "
-        f"chunk_overlap={cfg.chunk_overlap}"
-    )
+    print(f"Config   : chunk_size={cfg.chunk_size}, chunk_overlap={cfg.chunk_overlap}")
 
     # `files=[pdf]` keeps this test scoped to a single document.
     file_docs = load_pdfs(files=[pdf])
-    chunks = chunk_documents(
-        file_docs, chunk_size=cfg.chunk_size, chunk_overlap=cfg.chunk_overlap
-    )
+    chunks = chunk_documents(file_docs, chunk_size=cfg.chunk_size, chunk_overlap=cfg.chunk_overlap)
 
     print(f"\nSource files : 1 ({pdf.name})")
     print(f"Chunks total : {len(chunks)}")
@@ -89,13 +89,37 @@ def run_first_pdf_preview() -> None:
 
 
 # ---- pytest entry point -----------------------------------------------
-def test_first_pdf_chunks_are_non_empty() -> None:
-    """Pytest assertion: chunks exist and contain non-empty text."""
-    pdf = _first_pdf()
+def _write_fixture_pdf(path: Path) -> None:
+    """Create a one-page PDF with text and no external assets."""
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=300)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+        }
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"BT /F1 12 Tf 20 250 Td (Synthetic evidence fixture) Tj ET")
+    page.replace_contents(stream)
+    writer.write(path)
+
+
+def test_pdf_chunks_are_non_empty(tmp_path: Path) -> None:
+    """Real PDF extraction and chunking must work from a clean checkout."""
+    pdf = tmp_path / "synthetic.pdf"
+    _write_fixture_pdf(pdf)
     file_docs = load_pdfs(files=[pdf])
     chunks = chunk_documents(file_docs)
     assert len(chunks) >= 1, "expected at least one chunk"
     assert all(c.text.strip() for c in chunks), "chunks must not be empty"
+    assert "Synthetic evidence fixture" in chunks[0].text
     # Sanity-check that the first 2 chunks have unique chunk_ids.
     ids = [c.metadata.get("chunk_id") for c in chunks[:2]]
     assert len(set(ids)) == len(ids), f"duplicate chunk_ids: {ids}"

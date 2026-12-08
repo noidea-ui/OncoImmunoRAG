@@ -1,0 +1,17 @@
+# OncoImmunoRAG issue audit
+
+Status is relative to the cloud repair branch based on upstream `ab7fa16d`.
+`CURRENT_ISSUES.md` remains the historical audit; it is not a list of currently open defects.
+The checks here do not certify the system for clinical use.
+
+| Historical IDs | Disposition on this branch |
+|---|---|
+| 001, 003, 010, 011, 012, 030, 031, 035, 038, 050, 053, 055 | Earlier repairs or existing safeguards: dependencies/lock, launch instructions, regression and startup tests, correct coverage target, ignore rules and documented property. Untracked local backup state was not inspected. |
+| 004, 008, 008b, 009, 045, 047, 049, 052 | Engineering repairs: real CLI, restored research-query method and tuple wrapper, validated excerpt IDs, documentation corrections, no deletion on index build, consistent selector exports, PubMed metadata/year handling. EFetch now parses the XML article matching the requested PMID ([NCBI reference](https://www.ncbi.nlm.nih.gov/sites/books/NBK25499/)). |
+| 017, 018, 019, 020, 022, 025, 037, 044, 046, 051, 054 | Numbered and colon-delimited section headings are recognized in synthetic fixtures; raw corpus classification has not been validated. The interface distinguishes catalogue size from locally available PDFs and stops calling design metadata a gold standard. Benchmark instructions use the credential environment variable. Batch 3/4 and holdout reranking now have no-call, no-write dry runs. Cross-paper selection caps each paper across buckets; single-paper selection is unchanged. Main data paths can be relocated; new chunks omit external absolute paths and duplicate basenames are rejected. Diagnostic messages hide raw provider bodies, and CLI output was tested with simulated cp936. A specific lightweight test command avoids importing the model stack. |
+| 002, 005, 006, 007, 023, 024, 026, 027, 028, 032, 033, 034 | External setup or verification: Python versions other than 3.12, provider credentials, model downloads/accelerator, private corpus/index and historical results, user-local file and secret practices. Do not overwrite, request secrets in chat or publish documents. |
+| 013, 014, 015, 021, 021c | Methodology boundary. Existing output/score is experimental. Some cross-file HR contamination now blocked, but same-file trial/outcome/subgroup attribution is not clinically verified. Do not infer thresholds, change published field types or claim endpoint-level clinical validation. |
+| 016, 029, 041, 042, 043, 048, 021b | Not defects as written or require API/product decisions: global stylistic cleanup, intentionally retained historical results, hosted model reproducibility, config extras and precedence, retrieval depth fixed at construction. Tests retain these contracts until intentional API change. |
+| 036, 039, 040, 056 | Display follows the existing registry where available without changing the scoring schema. Charts use an optional environment and cross-platform output; public UI failure paths use structured, redacted stage/type diagnostics rather than raw payloads. The required source layout remains documented; data-root overrides avoid coupling data placement to it. No full Windows/real-corpus claims. |
+
+Additional fix: the web single-paper input routes no longer write uploaded PDFs or PubMed abstracts into a process-wide temporary vector collection. The data may still be sent to the configured LLM provider on explicit scoring.

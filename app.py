@@ -16,11 +16,10 @@ Run:
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
+from html import escape
 from pathlib import Path
-from typing import Optional
 
 # ---------------------------------------------------------------------------
 # Path bootstrap
@@ -33,7 +32,7 @@ if str(_SRC) not in sys.path:
 # ---------------------------------------------------------------------------
 # Streamlit must come before our own modules so set_page_config is first.
 # ---------------------------------------------------------------------------
-import streamlit as st
+import streamlit as st  # noqa: E402
 
 st.set_page_config(
     page_title="OncoImmunoRAG · 证据智能分级 (v3 三 Tab 版)",
@@ -46,64 +45,93 @@ st.set_page_config(
 # Project imports
 # ---------------------------------------------------------------------------
 from llama_index.core import Document  # noqa: E402
-from llama_index.core.node_parser import SentenceSplitter  # noqa: E402
 
 from grading.grade_evaluator import GRADEResult, grade_extraction  # noqa: E402
+from grading.provenance import EvidenceSourceError  # noqa: E402
+from ingestion.pdf_parser import make_sentence_splitter  # noqa: E402
 from retrieval.pubmed_client import (  # noqa: E402
-    PubMedDetail,
-    PubMedHit,
     fetch_details,
     search_pubmed,
 )
 from retrieval.query_engine import QueryEngine, QueryResult  # noqa: E402
-from retrieval.selector import set_rerank_enabled_default  # noqa: E402
-from retrieval.temp_indexer import (  # noqa: E402
-    clear_temp_collection,
-    index_temp_document,
-)
 from utils.config_loader import load_config  # noqa: E402
-
+from utils.diagnostics import public_error  # noqa: E402
+from utils.paths import data_path  # noqa: E402
+from utils.trial_registry import display_study_design  # noqa: E402
 
 # ===========================================================================
 # 1. Paper catalogue (the 22-PDF universe)
 # ===========================================================================
 _PAPERS_RAW = [
-    ("EV-302",       "NEJMoa2312117.pdf",                                                    "RCT",    "data/raw",    "NEJM 2024"),
-    ("NIAGARA",      "Powles_2024_NEJM_NIAGARA-Durvalumab.pdf",                              "RCT",    "data/raw",    "NEJM 2024"),
-    ("IMvigor011",   "Powles_2025_NEJM_IMvigor011-ctDNA.pdf",                                 "RCT",    "data/raw",    "NEJM 2025"),
-    ("IMvigor010",   "Powles_2021_Nature_IMvigor010-ctDNA.pdf",                               "RCT",    "data/raw",    "Nature 2021"),
-    ("VESPER",       "Pfister_2024_LancetOncol_VESPER.pdf",                                  "RCT",    "data/raw",    "Lancet Oncol 2024"),
-    ("IMvigor130",   "Galsky_2024_CellRepMed_IMvigor130-ChemoImmuno.pdf",                    "RCT",    "data/raw",    "Cell Rep Med 2024"),
-    ("KEYNOTE-057",  "Balar_2024_LancetOncol_KEYNOTE-057.pdf",                               "单臂",   "data/raw",    "Lancet Oncol 2024"),
-    ("RC48-C014",    "Zhou_2025_AnnOncol_RC48-C014.pdf",                                     "单臂",   "data/raw",    "Ann Oncol 2025"),
-    ("Nadofaragene", "Boorjian_2021_LancetOncol_Nadofaragene.pdf",                          "单臂",   "data/raw",    "Lancet Oncol 2021"),
-    ("CORE-001",     "Li_2025_NatMed_Cretostimogene-Nivo.pdf",                              "单臂",   "data/raw",    "Nat Med 2025"),
-    ("McGregor-DAD", "McGregor_2024_AnnOncol_DAD.pdf",                                      "单臂",   "data/raw",    "Ann Oncol 2024"),
-    ("ABACUS",       "Szabados_2022_EurUrol_ABACUS.pdf",                                   "单臂",   "data/raw",    "Eur Urol 2022"),
-    ("KEYNOTE-361",       "1-s2.0-S1470204521001522-main.pdf",  "RCT",  "verification", "Lancet Oncol 2021"),
-    ("BOND-003 Cohort C", "1-s2.0-S1470204526001944-main.pdf",  "单臂", "verification", "Lancet Oncol 2026"),
-    ("JAVELIN Bladder 100","NEJMoa2002788.pdf",                "RCT",  "verification", "NEJM 2020"),
-    ("CheckMate 274",     "NEJMoa2034442.pdf",                "RCT",  "verification", "NEJM 2021"),
-    ("SWOG S1605",        "nihms-1939489.pdf",                "单臂", "verification", "Eur Urol 2024"),
-    ("IMvigor211",        "1-s2.0-S014067361733297X-main.pdf",  "RCT",  "holdout", "Lancet 2018"),
-    ("PIVOT-10",          "1-s2.0-S1078143924006719-main.pdf",  "单臂", "holdout", "Urol Oncol 2024"),
-    ("CheckMate 275",     "1-s2.0-S1470204517300657-main.pdf",  "单臂", "holdout", "Lancet Oncol 2017"),
-    ("DANUBE",            "1-s2.0-S1470204520305416-main.pdf",  "RCT",  "holdout", "Lancet Oncol 2020"),
-    ("Mamede-Meta",       "1-s2.0-S1558767324002581-main.pdf",  "Meta", "holdout", "Clin GU Cancer 2025"),
+    ("EV-302", "NEJMoa2312117.pdf", "RCT", "data/raw", "NEJM 2024"),
+    ("NIAGARA", "Powles_2024_NEJM_NIAGARA-Durvalumab.pdf", "RCT", "data/raw", "NEJM 2024"),
+    ("IMvigor011", "Powles_2025_NEJM_IMvigor011-ctDNA.pdf", "RCT", "data/raw", "NEJM 2025"),
+    ("IMvigor010", "Powles_2021_Nature_IMvigor010-ctDNA.pdf", "RCT", "data/raw", "Nature 2021"),
+    ("VESPER", "Pfister_2024_LancetOncol_VESPER.pdf", "RCT", "data/raw", "Lancet Oncol 2024"),
+    (
+        "IMvigor130",
+        "Galsky_2024_CellRepMed_IMvigor130-ChemoImmuno.pdf",
+        "RCT",
+        "data/raw",
+        "Cell Rep Med 2024",
+    ),
+    (
+        "KEYNOTE-057",
+        "Balar_2024_LancetOncol_KEYNOTE-057.pdf",
+        "单臂",
+        "data/raw",
+        "Lancet Oncol 2024",
+    ),
+    ("RC48-C014", "Zhou_2025_AnnOncol_RC48-C014.pdf", "单臂", "data/raw", "Ann Oncol 2025"),
+    (
+        "Nadofaragene",
+        "Boorjian_2021_LancetOncol_Nadofaragene.pdf",
+        "单臂",
+        "data/raw",
+        "Lancet Oncol 2021",
+    ),
+    ("CORE-001", "Li_2025_NatMed_Cretostimogene-Nivo.pdf", "单臂", "data/raw", "Nat Med 2025"),
+    ("McGregor-DAD", "McGregor_2024_AnnOncol_DAD.pdf", "单臂", "data/raw", "Ann Oncol 2024"),
+    ("ABACUS", "Szabados_2022_EurUrol_ABACUS.pdf", "单臂", "data/raw", "Eur Urol 2022"),
+    (
+        "KEYNOTE-361",
+        "1-s2.0-S1470204521001522-main.pdf",
+        "RCT",
+        "verification",
+        "Lancet Oncol 2021",
+    ),
+    (
+        "BOND-003 Cohort C",
+        "1-s2.0-S1470204526001944-main.pdf",
+        "单臂",
+        "verification",
+        "Lancet Oncol 2026",
+    ),
+    ("JAVELIN Bladder 100", "NEJMoa2002788.pdf", "RCT", "verification", "NEJM 2020"),
+    ("CheckMate 274", "NEJMoa2034442.pdf", "RCT", "verification", "NEJM 2021"),
+    ("SWOG S1605", "nihms-1939489.pdf", "单臂", "verification", "Eur Urol 2024"),
+    ("IMvigor211", "1-s2.0-S014067361733297X-main.pdf", "RCT", "holdout", "Lancet 2018"),
+    ("PIVOT-10", "1-s2.0-S1078143924006719-main.pdf", "单臂", "holdout", "Urol Oncol 2024"),
+    ("CheckMate 275", "1-s2.0-S1470204517300657-main.pdf", "单臂", "holdout", "Lancet Oncol 2017"),
+    ("DANUBE", "1-s2.0-S1470204520305416-main.pdf", "RCT", "holdout", "Lancet Oncol 2020"),
+    ("Mamede-Meta", "1-s2.0-S1558767324002581-main.pdf", "Meta", "holdout", "Clin GU Cancer 2025"),
 ]
 
 
 def _all_papers():
     out = []
     for display, file_name, design, folder, journal_y in _PAPERS_RAW:
-        out.append({
-            "display": display,
-            "file_name": file_name,
-            "file_path": str(_PROJECT_ROOT / folder / file_name),
-            "design_gold": design,
-            "source": folder,
-            "journal_year": journal_y,
-        })
+        storage = data_path("raw") if folder == "data/raw" else _PROJECT_ROOT / folder
+        out.append(
+            {
+                "display": display,
+                "file_name": file_name,
+                "file_path": str(storage / file_name),
+                "registered_design": display_study_design(file_name, design),
+                "source": folder,
+                "journal_year": journal_y,
+            }
+        )
     return out
 
 
@@ -111,21 +139,16 @@ def _all_papers():
 # 2. Cached resource loaders
 # ===========================================================================
 @st.cache_resource(show_spinner=False)
-def get_query_engine() -> Optional[QueryEngine]:
-    try:
-        cfg = load_config()
-        if not cfg.effective_openai_api_key():
-            return None
-        set_rerank_enabled_default(False)
-        return QueryEngine.from_config(cfg)
-    except Exception as exc:  # pragma: no cover
-        st.error(f"QueryEngine 初始化失败: {exc}")
-        return None
+def get_query_engine() -> QueryEngine:
+    engine = QueryEngine.from_config(load_config())
+    engine.set_rerank_enabled(False)
+    return engine
 
 
 @st.cache_data(show_spinner=False)
 def load_pdf_text(file_path_str: str) -> str:
     import pypdf
+
     reader = pypdf.PdfReader(file_path_str)
     chunks = []
     for page in reader.pages:
@@ -140,7 +163,7 @@ def load_pdf_text(file_path_str: str) -> str:
 
 @st.cache_data(show_spinner=False)
 def chunk_text(text: str, chunk_size: int, chunk_overlap: int) -> tuple:
-    splitter = SentenceSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+    splitter = make_sentence_splitter(chunk_size, chunk_overlap)
     nodes = splitter.get_nodes_from_documents(
         [Document(text=text, metadata={"file_name": "<demo>"})],
         show_progress=False,
@@ -166,8 +189,10 @@ def grade_paper(paper_index: int, top_k: int = 12) -> dict:
             chunk_file_names=chunk_file_names,
         )
         grade_dict = json.loads(result.model_dump_json())
+    except EvidenceSourceError:
+        grade_dict = {"error": "证据无法归到目标文献，已停止评分。请核对原文。"}
     except Exception as exc:
-        grade_dict = {"error": f"{type(exc).__name__}: {exc}"}
+        grade_dict = {"error": public_error("文献处理失败", exc)}
 
     return {
         "paper": paper,
@@ -180,58 +205,43 @@ def grade_paper(paper_index: int, top_k: int = 12) -> dict:
 # ===========================================================================
 # 3. New helpers — temp-collection grading
 # ===========================================================================
-def _grade_with_temp_collection(
+def _grade_external_text(
     text: str,
     *,
     file_name: str,
     top_k: int = 8,
 ) -> dict:
-    """Index ``text`` into a temp Chroma collection, then run GRADE."""
-    # Always start clean — no leftover temp collections from previous runs.
-    clear_temp_collection()
+    """Grade one input in memory; never write it to a shared index."""
     cfg = load_config()
     try:
-        temp_res = index_temp_document(
-            text=text,
-            metadata={
-                "file_name": file_name,
-                "source": "external_temp",
-                "section_type": "primary",
-            },
-            file_name=file_name,
-            chunk_size=cfg.chunk_size,
-            chunk_overlap=cfg.chunk_overlap,
-        )
-        used_chunks = temp_res.chunks[: max(top_k, 1)]
+        splitter = make_sentence_splitter(cfg.chunk_size, cfg.chunk_overlap)
+        used_chunks = splitter.split_text(text)[: max(top_k, 1)] if text.strip() else []
         if not used_chunks:
-            return {"error": "临时 collection 中无可评分的文本（摘要可能为空）"}
+            return {"error": "无可评分的文本（摘要可能为空）"}
         result: GRADEResult = grade_extraction(
             used_chunks,
             cfg=cfg,
             canonical_file_name=file_name,
             chunk_file_names=[file_name] * len(used_chunks),
         )
-        grade_dict = json.loads(result.model_dump_json())
         return {
-            "grade": grade_dict,
+            "grade": json.loads(result.model_dump_json()),
             "n_chunks_used": len(used_chunks),
-            "collection": temp_res.collection_name,
             "file_name": file_name,
         }
+    except EvidenceSourceError:
+        return {"error": "证据无法归到目标文献，已停止评分。请核对原文。"}
     except Exception as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"}
-    finally:
-        # Always clean up the temp collection, success or failure.
-        clear_temp_collection()
+        return {"error": public_error("当前文献评分失败", exc)}
 
 
 # ===========================================================================
 # 4. Display helpers
 # ===========================================================================
 _BUCKET_COLOR = {
-    "高":   "#28a745",
-    "中":   "#ffc107",
-    "低":   "#fd7e14",
+    "高": "#28a745",
+    "中": "#ffc107",
+    "低": "#fd7e14",
     "极低": "#dc3545",
 }
 
@@ -245,11 +255,11 @@ def _render_score_pill(score: float, grade: str) -> str:
     return (
         f'<span style="background:{color};color:white;padding:6px 14px;'
         f'border-radius:18px;font-weight:600;font-size:18px;">'
-        f'{score:.1f} / 10</span>'
+        f"{score:.1f} / 10</span>"
     )
 
 
-def _render_grade_card(grade: dict, paper_meta: Optional[dict] = None):
+def _render_grade_card(grade: dict, paper_meta: dict | None = None):
     """Render the canonical GRADE-result card. ``paper_meta`` is shown only
     when present (otherwise Tab 2/3 may pass a synthetic metadata dict)."""
     overall = grade.get("overall_grade", "—")
@@ -271,27 +281,27 @@ def _render_grade_card(grade: dict, paper_meta: Optional[dict] = None):
               {score:.1f} / 10
             </span>
             <span style="font-size:18px;font-weight:700;color:{color};">
-              证据等级: {overall}
+              证据等级: {escape(str(overall))}
             </span>
             <span style="background:#e8eef7;color:#1e408b;padding:4px 12px;
                          border-radius:14px;font-size:13px;">
-              研究设计: {design}
+              研究设计: {escape(str(design))}
             </span>
             <span style="background:#e8eef7;color:#1e408b;padding:4px 17px;
                          border-radius:14px;font-size:13px;">
-              N = {n}
+              N = {escape(str(n))}
             </span>
             <span style="background:#e8eef7;color:#1e408b;padding:4px 12px;
                          border-radius:14px;font-size:13px;">
-              效应量: {effect}
+              效应量: {escape(str(effect))}
             </span>
           </div>
           <div style="margin-top:6px;font-size:12px;color:#6b7280;">
-            来源: <code style="background:#eef;padding:1px 4px;border-radius:3px">{pmid_or_path}</code>
-            &nbsp;·&nbsp; 通道: {source_label}
+            来源: <code style="background:#eef;padding:1px 4px;border-radius:3px">{escape(str(pmid_or_path))}</code>
+            &nbsp;·&nbsp; 通道: {escape(str(source_label))}
           </div>
         </div>
-        """,
+        """,  # noqa: E501
         unsafe_allow_html=True,
     )
 
@@ -304,14 +314,13 @@ def _init_session():
         "messages": [],
         "scored_count": 0,
         "score_sum": 0.0,
-        "active_tab": "tab1",          # 'tab1' | 'tab2' | 'tab3'
+        "active_tab": "tab1",  # 'tab1' | 'tab2' | 'tab3'
         "selected_paper": "EV-302",
-        "pubmed_results": [],            # list[PubMedHit]
+        "pubmed_results": [],  # list[PubMedHit]
         "pubmed_query": "",
-        "temp_grade": None,              # last Tab2/3 grade dict
-        "temp_source": None,             # last Tab2/3 source label
+        "temp_grade": None,  # last Tab2/3 grade dict
+        "temp_source": None,  # last Tab2/3 source label
         "temp_chunks_used": 0,
-        "temp_collection": "",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -325,6 +334,7 @@ _init_session()
 # 6. Sidebar
 # ===========================================================================
 papers = _all_papers()
+local_pdf_count = sum(Path(paper["file_path"]).is_file() for paper in papers)
 paper_display_to_idx = {p["display"]: i for i, p in enumerate(papers)}
 
 with st.sidebar:
@@ -360,7 +370,7 @@ with st.sidebar:
             "🎯 目标文献（库内）",
             options=display_names,
             index=cur_idx,
-            help="22 篇入库文献中选择一篇进行评估。",
+            help="从项目目录选择文献；记录条数不代表已建索引。",
         )
         st.session_state.selected_paper = chosen
         p = papers[paper_display_to_idx[chosen]]
@@ -369,7 +379,7 @@ with st.sidebar:
             <div style="background:#f0f4fa; padding:10px 12px; border-radius:6px;
                         font-size:12px; line-height:1.7;">
               <b>期刊</b>: {p["journal_year"]}<br>
-              <b>金标准设计</b>: {p["design_gold"]}<br>
+              <b>登记研究设计</b>: {p["registered_design"]}<br>
               <b>来源</b>: {p["source"]}<br>
               <b>文件名</b>: <code style="font-size:10px">{p["file_name"]}</code>
             </div>
@@ -388,32 +398,32 @@ with st.sidebar:
         ("RCT-floor 豁免", "🟢 ON", "#d4edda"),
         ("注册表强制覆写", "🟢 ON", "#d4edda"),
         ("PubMed E-utilities", "🟢 ON (NCBI)", "#d4edda"),
-        ("临时 collection 隔离", "🟢 ON (UUID)", "#d4edda"),
+        ("单篇内存处理", "🟢 ON", "#d4edda"),
     ]
     for label, status, bg in cfg_data:
         st.markdown(
             f'<div style="background:{bg}; padding:4px 8px; border-radius:4px;'
             f' margin:2px 0; font-size:13px;">'
-            f'<b>{label}</b>: {status}</div>',
+            f"<b>{label}</b>: {status}</div>",
             unsafe_allow_html=True,
         )
 
     st.divider()
     avg = (
         st.session_state.score_sum / st.session_state.scored_count
-        if st.session_state.scored_count else 0.0
+        if st.session_state.scored_count
+        else 0.0
     )
     st.markdown("### 📊 本次会话统计")
     st.metric("已评估文献数", st.session_state.scored_count)
     st.metric("累计平均得分", f"{avg:.2f} / 10")
-    if st.button("🗑 清空对话 / 临时 collection", use_container_width=True):
+    if st.button("🗑 清空本会话记录", use_container_width=True):
         st.session_state.messages = []
         st.session_state.scored_count = 0
         st.session_state.score_sum = 0.0
         st.session_state.pubmed_results = []
         st.session_state.temp_grade = None
         st.session_state.temp_source = None
-        clear_temp_collection()
         st.rerun()
 
 
@@ -423,10 +433,10 @@ with st.sidebar:
 st.markdown(
     "<h1 style='margin-bottom:0'>🧬 尿路上皮癌免疫治疗证据智能分级系统</h1>"
     "<p style='color:#555; font-size:15px; margin-top:0'>"
-    "RAG · 10 分制量化 GRADE · "
+    "RAG · 实验性证据评分，未经临床验证 · "
     "<span style='color:#28a745'>RCT-floor 豁免</span> · "
-    "<span style='color:#1e408b'>22 篇库内</span> · "
-    "<span style='color:#c0392b'>+ PubMed 接入 · 临时 collection 隔离</span>"
+    f"<span style='color:#1e408b'>目录 {len(papers)} 篇 · 本地 PDF {local_pdf_count} 篇</span> · "
+    "<span style='color:#c0392b'>+ PubMed 接入 · 单篇内存处理</span>"
     "</p>",
     unsafe_allow_html=True,
 )
@@ -436,21 +446,21 @@ st.divider()
 # ===========================================================================
 # 8. Three tabs
 # ===========================================================================
-tab1, tab2, tab3 = st.tabs([
-    "📚 Tab 1 · 库内文献分级",
-    "🔍 Tab 2 · PubMed 检索与分级",
-    "📥 Tab 3 · 手动输入 / PDF",
-])
+tab1, tab2, tab3 = st.tabs(
+    [
+        "📚 Tab 1 · 库内文献分级",
+        "🔍 Tab 2 · PubMed 检索与分级",
+        "📥 Tab 3 · 手动输入 / PDF",
+    ]
+)
 
 
 # ===========================================================================
 # TAB 1 — 库内文献分级
 # ===========================================================================
 with tab1:
-    st.markdown("#### 📚 库内文献分级（22 篇 PDF 池）")
-    st.caption(
-        "直接读取本地 PDF → 切块 → LLM 抽取 → 确定性 Python 规则引擎 → 10 分制评分卡。"
-    )
+    st.markdown("#### 📚 本地 PDF 文献分级")
+    st.caption("直接读取本地 PDF → 切块 → LLM 抽取 → 确定性 Python 规则引擎 → 10 分制评分卡。")
 
     # Demo buttons
     demo_buttons = [
@@ -459,7 +469,7 @@ with tab1:
         "评估 JAVELIN Bladder 100 的 GRADE 等级",
     ]
     cols = st.columns(len(demo_buttons))
-    for col, q in zip(cols, demo_buttons):
+    for col, q in zip(cols, demo_buttons, strict=False):
         with col:
             if st.button(q, use_container_width=True, key=f"tab1_demo_{q}"):
                 st.session_state.messages.append({"role": "user", "content": q, "tab": "tab1"})
@@ -503,8 +513,7 @@ with tab1:
         idx = paper_display_to_idx[st.session_state.selected_paper]
         paper = papers[idx]
         with st.spinner(
-            f"📄 正在评估 {paper['display']} · 读取 PDF → 切块 → "
-            f"LLM 抽取 → 量化 GRADE 评分 ..."
+            f"📄 正在评估 {paper['display']} · 读取 PDF → 切块 → LLM 抽取 → 量化 GRADE 评分 ..."
         ):
             payload = grade_paper(idx, top_k=12)
         grade = payload["grade"]
@@ -531,9 +540,7 @@ with tab1:
                     "paper": paper_meta,
                 },
             ]
-        st.session_state.messages.append(
-            {"role": "assistant", "blocks": blocks, "tab": "tab1"}
-        )
+        st.session_state.messages.append({"role": "assistant", "blocks": blocks, "tab": "tab1"})
         st.rerun()
 
 
@@ -543,8 +550,8 @@ with tab1:
 with tab2:
     st.markdown("#### 🔍 PubMed 检索与分级")
     st.caption(
-        "通过 NCBI E-utilities 检索 PubMed → 选择文献 → 拉取摘要 → 写入临时 collection → GRADE 评分。"
-        "**临时 collection 与主知识库物理隔离。**"
+        "通过 NCBI E-utilities 检索 PubMed → 选择文献 → 拉取摘要 → 在内存中拆分 → 实验性评分。"
+        "**不会写入主知识库。**"
     )
 
     col_search, col_btn = st.columns([5, 1])
@@ -569,7 +576,7 @@ with tab2:
                     hits = search_pubmed(query, max_results=10)
                 except Exception as exc:
                     hits = []
-                    st.error(f"PubMed 检索失败: {exc}")
+                    st.error(public_error("PubMed 检索失败", exc))
             st.session_state.pubmed_results = hits
             if not hits:
                 st.info("未命中任何文献，请换检索词或放宽时间范围。")
@@ -577,16 +584,16 @@ with tab2:
     # Results list
     hits = st.session_state.pubmed_results
     if hits:
-        st.markdown(f"##### 命中 **{len(hits)}** 篇 (Title/Abstract · 2021-2026 · English)")
+        st.markdown(f"##### 命中 **{len(hits)}** 篇 (Title/Abstract · 2021 至今 · English)")
         for i, hit in enumerate(hits, start=1):
             col_info, col_btn2 = st.columns([6, 1])
             with col_info:
                 st.markdown(
                     f"<div style='font-size:14px;'>"
-                    f"<b>{i}. {hit.title}</b><br>"
+                    f"<b>{i}. {escape(str(hit.title))}</b><br>"
                     f"<span style='color:#555;font-size:12px;'>"
-                    f"{', '.join(hit.authors[:3])}{' et al.' if len(hit.authors) > 3 else ''} · "
-                    f"<i>{hit.journal}</i> · {hit.year} · PMID: {hit.pmid}"
+                    f"{escape(', '.join(hit.authors[:3]))}{' et al.' if len(hit.authors) > 3 else ''} · "  # noqa: E501
+                    f"<i>{escape(str(hit.journal))}</i> · {escape(str(hit.year))} · PMID: {escape(str(hit.pmid))}"  # noqa: E501
                     f"</span></div>",
                     unsafe_allow_html=True,
                 )
@@ -600,18 +607,16 @@ with tab2:
                         try:
                             detail = fetch_details(hit.pmid)
                         except Exception as exc:
-                            st.error(f"efetch 失败: {exc}")
+                            st.error(public_error("PubMed 摘要读取失败", exc))
                             detail = None
                     if detail is not None:
                         if not detail.abstract or len(detail.abstract.strip()) < 100:
                             st.warning(
                                 "⚠️ 摘要信息不足（< 100 字符），建议在 **Tab 3** 上传 PDF 全文。"
                             )
-                        with st.spinner(
-                            "🧮 写入临时 collection → 评分 ..."
-                        ):
+                        with st.spinner("🧮 在内存中拆分文本 → 评分 ..."):
                             file_name = f"PMID_{detail.pmid}.pdf"
-                            res = _grade_with_temp_collection(
+                            res = _grade_external_text(
                                 text=detail.abstract,
                                 file_name=file_name,
                                 top_k=8,
@@ -624,10 +629,9 @@ with tab2:
                             "journal": hit.journal,
                             "year": hit.year,
                             "title": hit.title,
-                            "source": "PubMed / 临时 collection",
+                            "source": "PubMed / 内存处理",
                         }
                         st.session_state.temp_chunks_used = res.get("n_chunks_used", 0)
-                        st.session_state.temp_collection = res.get("collection", "")
                         # Persist in messages so it shows in chat history
                         score = (res.get("grade") or {}).get("composite_score", 0.0)
                         if score and score > 0:
@@ -643,8 +647,7 @@ with tab2:
             st.error("评分失败: " + st.session_state.temp_grade["error"])
         elif grade:
             st.markdown(
-                f"##### 🧮 评分结果 · 临时 collection "
-                f"(`{st.session_state.temp_collection}` · "
+                "##### 🧮 评分结果 · 内存处理 ("
                 f"使用 **{st.session_state.temp_chunks_used}** 个临时 chunk)"
             )
             _render_grade_card(grade, st.session_state.temp_source)
@@ -663,8 +666,8 @@ with tab2:
 with tab3:
     st.markdown("#### 📥 手动输入 / PDF 上传")
     st.caption(
-        "直接输入 PMID（自动从 PubMed 拉取）或上传 PDF。**两者均写入临时 collection，"
-        "不污染主知识库。**"
+        "直接输入 PMID（自动从 PubMed 拉取）或上传 PDF。**两者均在内存中处理，"
+        "不污染主知识库。** 如运行评分，文本会传给配置的模型服务；请勿上传患者信息。"
     )
 
     subtab_a, subtab_b = st.tabs(["🔢 输入 PMID", "📎 上传 PDF"])
@@ -691,15 +694,13 @@ with tab3:
                         detail = fetch_details(pmid.strip())
                     except Exception as exc:
                         detail = None
-                        st.error(f"efetch 失败: {exc}")
+                        st.error(public_error("PubMed 摘要读取失败", exc))
                 if detail is not None:
                     if not detail.abstract or len(detail.abstract.strip()) < 100:
-                        st.warning(
-                            "⚠️ 摘要信息不足（< 100 字符），建议切换到 📎 上传 PDF 子页面。"
-                        )
-                    with st.spinner("🧮 写入临时 collection → 评分 ..."):
+                        st.warning("⚠️ 摘要信息不足（< 100 字符），建议切换到 📎 上传 PDF 子页面。")
+                    with st.spinner("🧮 在内存中拆分文本 → 评分 ..."):
                         file_name = f"PMID_{detail.pmid}.pdf"
-                        res = _grade_with_temp_collection(
+                        res = _grade_external_text(
                             text=detail.abstract,
                             file_name=file_name,
                             top_k=8,
@@ -712,10 +713,9 @@ with tab3:
                         "journal": detail.journal,
                         "year": detail.year,
                         "title": detail.title,
-                        "source": "PubMed / 临时 collection",
+                        "source": "PubMed / 内存处理",
                     }
                     st.session_state.temp_chunks_used = res.get("n_chunks_used", 0)
-                    st.session_state.temp_collection = res.get("collection", "")
                     score = (res.get("grade") or {}).get("composite_score", 0.0)
                     if score and score > 0:
                         st.session_state.scored_count += 1
@@ -731,18 +731,18 @@ with tab3:
             key="tab3_pdf_upload",
         )
         if uploaded is not None:
-            st.info(
-                f"已选文件: **{uploaded.name}** · "
-                f"{uploaded.size // 1024} KB"
-            )
+            st.info(f"已选文件: **{uploaded.name}** · {uploaded.size // 1024} KB")
             if st.button(
-                "📥 解析并评分", key="tab3_pdf_grade_btn", type="primary",
+                "📥 解析并评分",
+                key="tab3_pdf_grade_btn",
+                type="primary",
                 use_container_width=True,
             ):
                 # Save to a temp file so pypdf can open it
                 with st.spinner("📄 解析 PDF → 切块 → 评分 ..."):
-                    tmp_dir = Path(st.session_state.get("tab3_tmpdir") or
-                                   (_PROJECT_ROOT / ".cache"))
+                    tmp_dir = Path(
+                        st.session_state.get("tab3_tmpdir") or (_PROJECT_ROOT / ".cache")
+                    )
                     tmp_dir.mkdir(exist_ok=True)
                     tmp_pdf = tmp_dir / uploaded.name
                     tmp_pdf.write_bytes(uploaded.getbuffer())
@@ -750,6 +750,7 @@ with tab3:
 
                     try:
                         import pypdf
+
                         reader = pypdf.PdfReader(str(tmp_pdf))
                         full_text_parts = []
                         for page in reader.pages:
@@ -762,7 +763,7 @@ with tab3:
                             st.error("PDF 内容为空或无法解析")
                         else:
                             file_name = uploaded.name
-                            res = _grade_with_temp_collection(
+                            res = _grade_external_text(
                                 text=full_text,
                                 file_name=file_name,
                                 top_k=12,
@@ -771,17 +772,16 @@ with tab3:
                             st.session_state.temp_source = {
                                 "display": f"📎 {uploaded.name}",
                                 "file_name": file_name,
-                                "source": "上传 PDF / 临时 collection",
+                                "source": "上传 PDF / 内存处理",
                             }
                             st.session_state.temp_chunks_used = res.get("n_chunks_used", 0)
-                            st.session_state.temp_collection = res.get("collection", "")
                             score = (res.get("grade") or {}).get("composite_score", 0.0)
                             if score and score > 0:
                                 st.session_state.scored_count += 1
                                 st.session_state.score_sum += float(score)
                             st.rerun()
                     except Exception as exc:
-                        st.error(f"PDF 解析失败: {exc}")
+                        st.error(public_error("PDF 解析失败", exc))
 
     # Show last temp-grade (covers BOTH sub-tabs)
     if st.session_state.temp_grade:
@@ -791,8 +791,7 @@ with tab3:
             st.error("评分失败: " + st.session_state.temp_grade["error"])
         elif grade:
             st.markdown(
-                f"##### 🧮 评分结果 · 临时 collection "
-                f"(`{st.session_state.temp_collection}` · "
+                "##### 🧮 评分结果 · 内存处理 ("
                 f"使用 **{st.session_state.temp_chunks_used}** 个临时 chunk)"
             )
             _render_grade_card(grade, st.session_state.temp_source)
@@ -810,26 +809,27 @@ with tab3:
 # ===========================================================================
 with st.expander("🌐 高级：跨论文全局问答 (旧版功能)", expanded=False):
     st.caption(
-        "使用现有 QueryEngine 跨库检索并直接 LLM 综合回答。"
-        "需要 OPENAI_API_KEY / LLM_MODEL 已配置。"
+        "按摘录来源整理研究证据；结果不是个体化诊疗建议。需要 OPENAI_API_KEY / LLM_MODEL 已配置。"
     )
-    engine = get_query_engine()
-    if engine is None:
+    try:
+        credentials_present = bool(load_config().effective_openai_api_key())
+    except (ValueError, FileNotFoundError):
+        credentials_present = False
+    if not credentials_present:
         st.error("⚠️ 全局问答需要配置 OPENAI_API_KEY / LLM_MODEL。")
     else:
-        ga_query = st.text_input(
-            "跨论文问答", placeholder="例: PD-1/PD-L1 在晚期 UC 的 RCT 证据"
-        )
+        ga_query = st.text_input("跨论文问答", placeholder="例: PD-1/PD-L1 在晚期 UC 的 RCT 证据")
         if st.button("🌐 全局问答", key="legacy_global_qa"):
             if not ga_query.strip():
                 st.warning("请输入问题")
             else:
                 with st.spinner("🔍 检索文献 · MMR 去冗 · LLM 综合回答 ..."):
                     try:
+                        engine = get_query_engine()
                         qr: QueryResult = engine.query(ga_query)
                     except Exception as exc:
                         qr = None
-                        err = f"{type(exc).__name__}: {exc}"
+                        err = public_error("文献处理失败", exc)
                 if qr is None:
                     st.error(f"检索失败: {err}")
                 else:
@@ -837,9 +837,7 @@ with st.expander("🌐 高级：跨论文全局问答 (旧版功能)", expanded=
                     if qr.sources:
                         with st.expander("📚 检索来源"):
                             for src in qr.sources:
-                                p_match = next(
-                                    (p for p in papers if p["file_name"] == src), None
-                                )
+                                p_match = next((p for p in papers if p["file_name"] == src), None)
                                 if p_match:
                                     st.markdown(
                                         f"- `{src}` · **{p_match['display']}** · "

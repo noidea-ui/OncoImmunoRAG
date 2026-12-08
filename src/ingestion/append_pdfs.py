@@ -21,21 +21,21 @@ import argparse
 from pathlib import Path
 
 import chromadb
+from llama_index.core import StorageContext, VectorStoreIndex
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.vector_stores.chroma import ChromaVectorStore
 
 from ingestion.pdf_parser import parse_pdfs
 from ingestion.vector_store import (
     _DEFAULT_COLLECTION_NAME,
     _vector_db_path,
 )
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.core import StorageContext, VectorStoreIndex
-from llama_index.vector_stores.chroma import ChromaVectorStore
-from utils.config_loader import load_config, resolve_config_path
+from utils.config_loader import load_config
+from utils.diagnostics import configure_console
+from utils.paths import data_path
 
 
-def _existing_file_names(
-    client: chromadb.PersistentClient, collection_name: str
-) -> set[str]:
+def _existing_file_names(client: chromadb.PersistentClient, collection_name: str) -> set[str]:
     """Return every distinct ``file_name`` already present in the collection."""
     collection = client.get_collection(collection_name)
     if collection.count() == 0:
@@ -78,17 +78,13 @@ def append_index(
 
     # Auto-detect what's already in the collection so we never re-ingest.
     existing_files = _existing_file_names(client, collection_name)
-    skip = set(exclude) if exclude is not None else existing_files
+    skip = existing_files | set(exclude or ())
 
     # Resolve the PDF list to ingest.
     if files is not None:
         paths = [Path(p) for p in files]
     else:
-        raw = (
-            Path(data_dir)
-            if data_dir is not None
-            else resolve_config_path().parent / "data" / "raw"
-        )
+        raw = Path(data_dir) if data_dir is not None else data_path("raw")
         paths = sorted(raw.glob("*.pdf"))
 
     # Filter against the skip list using the basename (matches SimpleDirectoryReader).
@@ -162,4 +158,5 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
+    configure_console()
     main()

@@ -41,8 +41,8 @@ entries for trials where the LLM consistently misjudges.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Optional
 
 
 @dataclass(frozen=True)
@@ -75,10 +75,7 @@ TRIAL_REGISTRY: Mapping[str, TrialInfo] = {
     # baseline GRADE.
     "Zhou_2025_AnnOncol_RC48-C014.pdf": TrialInfo(
         trial_name="RC48-C014 (Disitamab Vedotin + Toripalimab)",
-        trial_type=(
-            "Phase Ib/II, open-label, dose-escalation and dose-expansion "
-            "(单臂试验)"
-        ),
+        trial_type=("Phase Ib/II, open-label, dose-escalation and dose-expansion (单臂试验)"),
         study_design="单臂试验",
         sample_size=41,
         nct_id="NCT04264936",
@@ -155,11 +152,18 @@ TRIAL_REGISTRY: Mapping[str, TrialInfo] = {
 }
 
 
-def lookup(file_name: str) -> Optional[TrialInfo]:
+def lookup(file_name: str) -> TrialInfo | None:
     """Return the override entry for ``file_name`` or ``None``."""
     if not file_name:
         return None
     return TRIAL_REGISTRY.get(file_name)
+
+
+def display_study_design(file_name: str, catalogue_value: str) -> str:
+    """Prefer the registry where available; normalize display, not grading."""
+    info = lookup(file_name)
+    label = info.study_design if info is not None else catalogue_value
+    return {"单臂": "单臂试验", "Meta": "Meta 分析"}.get(label, label)
 
 
 def resolve_study_design(file_name: str, llm_default: str) -> tuple[str, str]:
@@ -203,5 +207,6 @@ def canonical_sample_size(file_name: str) -> int:
 
 if __name__ == "__main__:":  # pragma: no cover — manual smoke
     import json as _json
+
     for fn, info in TRIAL_REGISTRY.items():
         print(_json.dumps({fn: info.__dict__}, ensure_ascii=False, indent=2))

@@ -22,6 +22,9 @@ import yaml
 
 # Default config file name, looked up at the project root (parent of ``src/``).
 _DEFAULT_CONFIG_NAME = "config.yaml"
+_DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
+_DEFAULT_CHUNK_SIZE = 1024
+_DEFAULT_CHUNK_OVERLAP = 200
 
 # Environment variable that, when set, overrides ``openai_api_key`` from the YAML.
 _OPENAI_API_KEY_ENV = "OPENAI_API_KEY"
@@ -88,16 +91,18 @@ def _coerce(raw: dict[str, Any]) -> AppConfig:
     if chunk_overlap < 0:
         raise ValueError(f"chunk_overlap must be >= 0, got {chunk_overlap}")
     if chunk_overlap >= chunk_size:
-        raise ValueError(
-            f"chunk_overlap ({chunk_overlap}) must be < chunk_size ({chunk_size})"
-        )
+        raise ValueError(f"chunk_overlap ({chunk_overlap}) must be < chunk_size ({chunk_size})")
 
-    embedding_model = str(raw["embedding_model"]).strip()
-    if not embedding_model:
-        raise ValueError("embedding_model must not be empty")
+    raw_model = raw["embedding_model"]
+    if not isinstance(raw_model, str) or not raw_model.strip():
+        raise ValueError("embedding_model must be a non-empty string")
+    embedding_model = raw_model.strip()
 
-    openai_api_key = str(raw.get("openai_api_key", "")).strip()
-    if not openai_api_key and not os.environ.get(_OPENAI_API_KEY_ENV):
+    raw_key = raw.get("openai_api_key")
+    if raw_key is not None and not isinstance(raw_key, str):
+        raise ValueError("openai_api_key must be a string or null")
+    openai_api_key = (raw_key or "").strip()
+    if not openai_api_key and not os.environ.get(_OPENAI_API_KEY_ENV, "").strip():
         warnings.warn(
             "openai_api_key is empty in config.yaml and OPENAI_API_KEY is not set; "
             "OpenAI-backed calls will fail until one is provided.",
@@ -132,7 +137,7 @@ def load_config(
     if not cfg_path.is_file():
         if raise_if_missing:
             raise FileNotFoundError(f"Config file not found: {cfg_path}")
-        return _coerce({})
+        return AppConfig("", _DEFAULT_EMBEDDING_MODEL, _DEFAULT_CHUNK_SIZE, _DEFAULT_CHUNK_OVERLAP)
 
     with cfg_path.open("r", encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}

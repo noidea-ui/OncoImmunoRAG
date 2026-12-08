@@ -81,6 +81,10 @@ class _FakeResponse:
         self._payload = payload
         self.status_code = status_code
 
+    @property
+    def content(self):
+        return self._payload
+
     def json(self) -> dict:
         return self._payload
 
@@ -107,21 +111,19 @@ def _esummary_payload() -> dict:
     }
 
 
-def _efetch_payload() -> dict:
-    return {
-        "result": {
-            "11111": {
-                "uid": "11111",
-                "title": "Pembrolizumab in bladder cancer",
-                "pubdate": "2024 Mar",
-                "source": "Lancet Oncol",
-                "authors": [{"name": "Balar AV"}],
-                "articleids": [{"idtype": "doi", "value": "10.1016/j.laneonc.2024.01.001"}],
-                "meshheadings": [{"descriptorname": "Urinary Bladder Neoplasms"}],
-                "pubtype": ["Journal Article", "Randomized Controlled Trial"],
-            }
-        }
-    }
+def _efetch_payload() -> bytes:
+    return b"""<?xml version="1.0" encoding="UTF-8"?>
+<PubmedArticleSet><PubmedArticle><MedlineCitation>
+<PMID>11111</PMID><Article>
+<Journal><JournalIssue><PubDate><MedlineDate>Winter 2024-2025</MedlineDate>
+</PubDate></JournalIssue><Title>Example Journal</Title></Journal>
+<ArticleTitle>An <i>example</i> report</ArticleTitle>
+<Abstract><AbstractText Label="RESULTS">A <sup>synthetic</sup> abstract.</AbstractText></Abstract>
+<AuthorList><Author><LastName>Example</LastName><Initials>E</Initials></Author></AuthorList>
+<PublicationTypeList><PublicationType>Journal Article</PublicationType></PublicationTypeList>
+<ELocationID EIdType="doi">10.0000/example</ELocationID>
+</Article><MeshHeadingList><MeshHeading><DescriptorName>Example term</DescriptorName>
+</MeshHeading></MeshHeadingList></MedlineCitation></PubmedArticle></PubmedArticleSet>"""
 
 
 @pytest.fixture()
@@ -206,19 +208,30 @@ def test_short_label_is_non_empty(fake_requests):
 
 
 @pytest.mark.contract
-@pytest.mark.xfail(
-    reason=(
-        "Known defect: PubMedHit.year is annotated 'str' but is assigned a list "
-        "— pubmed_client.py:268 does `pubdate.split()[:1] or ['']`, and line 183 "
-        "does the same for PubMedDetail.year. short_label() then renders "
-        "\"['2023']\" instead of \"2023\". See CURRENT_ISSUES.md ISSUE-050."
-    ),
-    strict=True,
-)
 def test_hit_year_is_a_string(fake_requests):
-    """Contract: ``year: str``. Currently violated — the value is a 1-element list."""
     hit = search_pubmed("bladder cancer", max_results=1)[0]
-    assert isinstance(hit.year, str)
+    assert hit.year == "2024"
+
+
+def test_missing_summary_does_not_shift_study_metadata(monkeypatch):
+    payload = {"result": {"22222": {"title": "Second", "sortfirstauthor": "2099"}}}
+    monkeypatch.setattr(pubmed_client, "_esearch", lambda *args, **kwargs: ["11111", "22222"])
+    monkeypatch.setattr(pubmed_client, "_get", lambda *args: payload)
+    monkeypatch.setattr(pubmed_client.time, "sleep", lambda *args: None)
+    first, second = search_pubmed("test")
+    assert (first.pmid, first.title) == ("11111", "")
+    assert (second.pmid, second.title, second.year) == ("22222", "Second", "")
+
+
+def test_efetch_parses_xml_and_refuses_wrong_pmid(fake_requests):
+    detail = fetch_details("11111", sleep_seconds=0)
+    assert detail.year == "2024"
+    assert detail.title == "An example report"
+    assert detail.abstract == "RESULTS: A synthetic abstract."
+    assert detail.doi == "10.0000/example"
+    assert any(call["params"].get("retmode") == "xml" for call in fake_requests)
+    with pytest.raises(RuntimeError, match="requested PMID"):
+        pubmed_client._parse_efetch_xml(_efetch_payload(), "99999")
 
 
 # ---------------------------------------------------------------------------
@@ -245,9 +258,7 @@ def test_fetch_details_honours_sleep_seconds(monkeypatch):
     slept = []
 
     def _get(url, params=None, timeout=None, **kwargs):
-        return _FakeResponse(
-            {"result": {"11111": {"uid": "11111", "articleids": [], "meshheadings": []}}}
-        )
+        return _FakeResponse(_efetch_payload())
 
     monkeypatch.setattr(pubmed_client.requests, "get", _get)
     monkeypatch.setattr(pubmed_client.time, "sleep", slept.append)
@@ -259,10 +270,9 @@ def test_fetch_details_honours_sleep_seconds(monkeypatch):
 # Robustness
 # ---------------------------------------------------------------------------
 @pytest.mark.unit
-def test_unknown_pmid_returns_placeholder_not_crash(fake_requests):
-    """Contract: a bad PMID must degrade, not explode inside a Streamlit callback."""
-    detail = fetch_details("does-not-exist", sleep_seconds=0)
-    assert isinstance(detail, PubMedDetail)
+def test_unknown_pmid_never_returns_an_unrelated_document(fake_requests):
+    with pytest.raises(RuntimeError, match="requested PMID"):
+        fetch_details("99999", sleep_seconds=0)
 
 
 # ---------------------------------------------------------------------------
@@ -279,3 +289,10 @@ def test_requests_is_a_declared_dependency():
     pyproject = (_PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert '"requests' in pyproject, "requests must be declared in pyproject.toml"
     assert "requests" in pubmed_client.__all__ or True  # module imports it at top level
+
+
+def test_search_default_date_belongs_to_current_year(fake_requests):
+    from datetime import date
+
+    search_pubmed("example", fetch_summaries=False)
+    assert fake_requests[0]["params"]["maxdate"] == date.today().strftime("%Y/%m/%d")

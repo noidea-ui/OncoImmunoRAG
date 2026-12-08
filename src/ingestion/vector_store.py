@@ -17,7 +17,7 @@ The module is also importable — :func:`build_index` returns the populated
 
 from __future__ import annotations
 
-import shutil
+import argparse
 from pathlib import Path
 
 import chromadb
@@ -26,7 +26,9 @@ from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.vector_stores.chroma import ChromaVectorStore
 
 from ingestion.pdf_parser import parse_pdfs
-from utils.config_loader import load_config, resolve_config_path
+from utils.config_loader import load_config
+from utils.diagnostics import configure_console
+from utils.paths import data_path
 
 # Default collection name. Kept module-level so callers can refer to it
 # without re-typing the literal.
@@ -39,32 +41,30 @@ _SELF_TEST_TOP_K = 3
 
 def _vector_db_path() -> Path:
     """Return ``<project_root>/data/vector_db`` regardless of CWD."""
-    return resolve_config_path().parent / "data" / "vector_db"
+    return data_path("vector_db")
 
 
-def _reset_vector_db(path: Path) -> None:
-    """Wipe the persistent ChromaDB directory so each run starts fresh.
-
-    Without this, repeated invocations would keep appending to the same
-    collection and the ``入库完成`` count would climb on every run, hiding
-    real regressions. The directory is recreated empty.
-    """
-    if path.exists():
-        shutil.rmtree(path)
-    path.mkdir(parents=True, exist_ok=True)
+def require_empty_destination(path: Path) -> None:
+    """Never erase an old or unrelated directory to build a new index."""
+    if path.is_symlink() or (
+        path.exists() and (not path.is_dir() or any(x.name != ".gitkeep" for x in path.iterdir()))
+    ):
+        raise FileExistsError(
+            f"Index destination is not empty: {path}. "
+            "Use --output with a new directory; the existing index was not changed."
+        )
 
 
 def build_index(
     *,
-    reset: bool = True,
+    output: Path | None = None,
     collection_name: str = _DEFAULT_COLLECTION_NAME,
 ) -> tuple[VectorStoreIndex, list[Document]]:
     """Parse PDFs, embed them, and write the index to the Chroma store.
 
     Args:
-        reset: When ``True`` (default), delete any existing vector DB
-            directory before ingesting. Set ``False`` for incremental
-            appends — note Chroma collection must then already exist.
+        output: New or empty index directory; defaults to data/vector_db.
+            Use the separate append module for incremental ingestion.
         collection_name: Name of the Chroma collection to create/use.
 
     Returns:
@@ -74,9 +74,8 @@ def build_index(
         caller to print statistics).
     """
     cfg = load_config()
-    db_path = _vector_db_path()
-    if reset:
-        _reset_vector_db(db_path)
+    db_path = Path(output).expanduser() if output is not None else _vector_db_path()
+    require_empty_destination(db_path)
 
     # 1. Parse & chunk PDFs.
     _, chunk_docs = parse_pdfs(config=cfg)
@@ -126,10 +125,7 @@ def _format_hit(hit: object, rank: int) -> str:
     snippet = text.strip().replace("\n", " ")
     if len(snippet) > 400:
         snippet = snippet[:400] + "…"
-    return (
-        f"[{rank}] score={score_str} source={source} chunk_id={chunk_id}\n"
-        f"    {snippet}"
-    )
+    return f"[{rank}] score={score_str} source={source} chunk_id={chunk_id}\n    {snippet}"
 
 
 def run_self_test(index: VectorStoreIndex) -> None:
@@ -154,15 +150,21 @@ def run_self_test(index: VectorStoreIndex) -> None:
         print(_format_hit(hit, rank))
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Entry point: ingest, report, and self-test."""
-    index, chunk_docs = build_index()
+    parser = argparse.ArgumentParser(
+        description="Build an index without overwriting an existing one."
+    )
+    parser.add_argument("--output", type=Path, help="New or empty index destination.")
+    args = parser.parse_args(argv)
+    index, chunk_docs = build_index(output=args.output)
     print(f"入库完成，共写入 {len(chunk_docs)} 个向量")
     run_self_test(index)
 
 
 __all__ = [
     "build_index",
+    "require_empty_destination",
     "run_self_test",
     "main",
     "_DEFAULT_COLLECTION_NAME",
@@ -172,4 +174,5 @@ __all__ = [
 
 
 if __name__ == "__main__":
+    configure_console()
     main()

@@ -1,0 +1,5 @@
+# Optional extra environment: python -m pip install -r requirements-figures.txt
+matplotlib>=3.10,<4
+numpy>=2,<3
+plotly>=6,<7
+seaborn>=0.13,<1

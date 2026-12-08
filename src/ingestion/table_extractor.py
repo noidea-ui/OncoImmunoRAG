@@ -56,8 +56,8 @@ also unit-testable from synthetic text alone.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from llama_index.core import Document
 
@@ -174,9 +174,7 @@ def _looks_like_data_row(cells: list[str]) -> bool:
     return any(ch.isdigit() for ch in cells[0])
 
 
-def _render_markdown(
-    label: str, title: str, body_lines: list[str]
-) -> tuple[str, int]:
+def _render_markdown(label: str, title: str, body_lines: list[str]) -> tuple[str, int]:
     """Render a list of body lines as either a Markdown table or a fenced
     code block. Returns ``(markdown, column_count)``.
     """
@@ -195,12 +193,7 @@ def _render_markdown(
         # Ragged columns → fenced block so the data is preserved without
         # us pretending the column structure is regular.
         block = "\n".join(body_lines)
-        md = (
-            f"**{label}. {title}**\n\n"
-            "```text\n"
-            f"{block}\n"
-            "```"
-        )
+        md = f"**{label}. {title}**\n\n```text\n{block}\n```"
         return md, 0
 
     ncols = col_counts.pop()
@@ -317,8 +310,9 @@ if __name__ == "__main__":  # pragma: no cover — manual smoke test
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
     from ingestion.pdf_parser import load_pdfs
+    from utils.paths import data_path
 
-    raw_dir = Path(__file__).resolve().parents[2] / "data" / "raw"
+    raw_dir = data_path("raw")
     if not raw_dir.is_dir():
         raise SystemExit(f"data/raw not found at {raw_dir}")
     docs = load_pdfs(data_dir=raw_dir)

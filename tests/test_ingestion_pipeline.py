@@ -18,7 +18,6 @@ Run::
 from __future__ import annotations
 
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -66,8 +65,9 @@ def test_chunking_splits_long_documents():
 @pytest.mark.integration
 def test_chunking_preserves_file_name_on_every_chunk():
     """Contract: retrieval keys on ``file_name``; losing it breaks canonical routing."""
-    chunks = chunk_documents([_doc("Balar_2024_LancetOncol_KEYNOTE-057.pdf")],
-                             chunk_size=200, chunk_overlap=20)
+    chunks = chunk_documents(
+        [_doc("Balar_2024_LancetOncol_KEYNOTE-057.pdf")], chunk_size=200, chunk_overlap=20
+    )
     assert chunks
     assert {c.metadata.get("file_name") for c in chunks} == {
         "Balar_2024_LancetOncol_KEYNOTE-057.pdf"
@@ -93,19 +93,12 @@ def test_every_chunk_is_classified_into_the_known_section_vocabulary():
 
 
 @pytest.mark.integration
-@pytest.mark.xfail(
-    reason=(
-        "Known defect (CURRENT_ISSUES.md ISSUE-019 / D6): section classification "
-        "is largely ineffective — 75.8% of indexed chunks land in 'unknown'. "
-        "Recorded, not fixed: changing it alters retrieval behaviour."
-    ),
-    strict=False,
-)
-def test_most_chunks_are_classified_as_a_real_section():
-    """Not a contract — a health indicator that currently fails."""
+def test_unheaded_prose_remains_unknown():
+    # This fixture has no headings. A corpus-wide unknown-rate gate is
+    # invalid on it; correctly withhold a label rather than guessing.
     chunks = chunk_documents([_doc()], chunk_size=200, chunk_overlap=20)
-    counts = Counter(c.metadata.get("section_type") for c in chunks)
-    assert counts["unknown"] / len(chunks) < 0.5
+    assert chunks
+    assert all(c.metadata["section_type"] == "unknown" for c in chunks)
 
 
 @pytest.mark.integration
@@ -139,8 +132,9 @@ def test_table_summaries_are_produced_from_a_table_bearing_document():
 @pytest.mark.integration
 def test_table_summaries_carry_file_name_and_section_type():
     """Contract: table summaries must be routable like any other chunk."""
-    docs = chunk_documents([_doc("table.pdf", text=PROSE + TABLE_BLOCK)],
-                           chunk_size=400, chunk_overlap=40)
+    docs = chunk_documents(
+        [_doc("table.pdf", text=PROSE + TABLE_BLOCK)], chunk_size=400, chunk_overlap=40
+    )
     summaries = extract_table_summaries(docs)
     assert summaries
     for s in summaries:
@@ -164,10 +158,39 @@ def test_table_extraction_tolerates_empty_input():
 @pytest.mark.integration
 def test_include_tables_false_removes_table_summaries_from_chunks():
     """Contract: ``include_tables`` is the documented switch for the table layer."""
-    with_tables = chunk_documents([_doc(text=PROSE + TABLE_BLOCK)], chunk_size=400,
-                                  chunk_overlap=40, include_tables=True)
-    without = chunk_documents([_doc(text=PROSE + TABLE_BLOCK)], chunk_size=400,
-                              chunk_overlap=40, include_tables=False)
+    with_tables = chunk_documents(
+        [_doc(text=PROSE + TABLE_BLOCK)], chunk_size=400, chunk_overlap=40, include_tables=True
+    )
+    without = chunk_documents(
+        [_doc(text=PROSE + TABLE_BLOCK)], chunk_size=400, chunk_overlap=40, include_tables=False
+    )
     n_with = sum(1 for c in with_tables if c.metadata.get("section_type") == "table_summary")
     n_without = sum(1 for c in without if c.metadata.get("section_type") == "table_summary")
     assert n_without <= n_with
+
+
+def test_classifies_numbered_and_inline_sections_without_consuming_body():
+    from ingestion.pdf_parser import _classify_section
+
+    text = "Title\n2.1 Results: HR 0.75.\n3 Discussion\nMethods may differ.\n"
+    spans = _classify_section(text)
+    assert [item.section_type for item in spans] == ["unknown", "primary", "secondary"]
+    assert "HR 0.75." in text[spans[1].start : spans[1].end]
+    assert "Methods may differ." in text[spans[2].start : spans[2].end]
+
+
+def test_indexed_paths_are_portable_and_duplicate_names_rejected(tmp_path, monkeypatch):
+    from ingestion.pdf_parser import load_pdfs
+
+    monkeypatch.setenv("ONCO_DATA_DIR", str(tmp_path))
+    names = [str(tmp_path / "raw" / "a.pdf"), str(tmp_path.parent / "external" / "b.pdf")]
+    docs = [
+        Document(text=PROSE, metadata={"file_path": name, "file_name": f"{i}.pdf"})
+        for i, name in enumerate(names)
+    ]
+    chunks = chunk_documents(docs, chunk_size=200, chunk_overlap=20, include_tables=False)
+    assert [c.metadata.get("file_path") for c in chunks] == ["raw/a.pdf", None]
+    with pytest.raises(ValueError, match="duplicate filenames"):
+        load_pdfs(files=["first/a.pdf", "second/A.pdf"])
+    with pytest.raises(FileNotFoundError, match="No PDF input"):
+        load_pdfs(files=[])

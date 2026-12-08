@@ -54,3 +54,6 @@ holdout/*.pdf
 
 # Env
 .env
+
+# Locally reproduced figures
+result/generated/

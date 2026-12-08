@@ -1,16 +1,9 @@
-"""Build 22-paper DB using a hardened embedding model path.
-
-The original `BAAI/bge-large-en-v1.5` model fails on Python 3.14 +
-sentence-transformers 5.7.0 ("Unrecognized processing class"). This
-script falls back to `sentence-transformers/all-MiniLM-L6-v2` which is
-lightweight and broadly compatible. The retrieval quality differences
-between embedding models are acceptable for an A/B rerank experiment
-(we are testing the *reranking layer*, not the embedder).
-"""
+"""Build the experimental 22-paper index without deleting prior data."""
 
 from __future__ import annotations
 
-import shutil
+import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -21,37 +14,21 @@ if str(_SRC) not in sys.path:
 
 import chromadb  # noqa: E402
 from llama_index.core import StorageContext, VectorStoreIndex  # noqa: E402
-
-# Force the embedder to a known-compatible model for this experiment.
-# The original `BAAI/bge-large-en-v1.5` config triggers a transformers
-# auto-class dispatch bug on newer transformers versions, but the model
-# files are already cached locally under llama_index's cache. We
-# reference the local snapshot path so huggingface_hub doesn't try to
-# re-download them.
-EMBED_MODEL = (
-    "C:/Users/应玥/AppData/Local/llama_index/llama_index/"
-    "Cache/models--BAAI--bge-large-en-v1.5/snapshots/"
-    "d4aa6901d3a41ba39fb536a557fa166f842b0e09"
-)
-
-try:
-    from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-except Exception as exc:
-    print(f"[fatal] HuggingFaceEmbedding import failed: {exc}")
-    sys.exit(1)
-
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding  # noqa: E402
 from llama_index.vector_stores.chroma import ChromaVectorStore  # noqa: E402
 
 from ingestion.pdf_parser import parse_pdfs  # noqa: E402
-
+from ingestion.vector_store import require_empty_destination  # noqa: E402
+from utils.config_loader import load_config  # noqa: E402
+from utils.paths import data_path  # noqa: E402
 
 _COLLECTION_NAME = "oncoimmuno_rag_22"
-_DB_PATH = _PROJECT_ROOT / "data" / "vector_db_22"
+_DB_PATH = data_path("vector_db_22")
 
 
 def collect_all_pdfs() -> list[Path]:
     sources = [
-        _PROJECT_ROOT / "data" / "raw",
+        data_path("raw"),
         _PROJECT_ROOT / "verification",
         _PROJECT_ROOT / "holdout",
     ]
@@ -65,18 +42,16 @@ def collect_all_pdfs() -> list[Path]:
     return out
 
 
-def build_22_paper_db(force_rebuild: bool = True) -> tuple[int, int]:
-    if force_rebuild and _DB_PATH.exists():
-        shutil.rmtree(_DB_PATH)
-    _DB_PATH.mkdir(parents=True, exist_ok=True)
-
+def build_22_paper_db(*, output: Path = _DB_PATH) -> tuple[int, int]:
+    require_empty_destination(output)
     pdfs = collect_all_pdfs()
-    print(f"[build_kb_22] {len(pdfs)} PDFs to ingest (embedder: {EMBED_MODEL})")
-
-    # Parse + chunk via the existing pipeline
-    from utils.config_loader import load_config
+    if not pdfs:
+        raise FileNotFoundError("No PDFs were found in the benchmark inputs")
     cfg = load_config()
+    print(f"[build_kb_22] {len(pdfs)} PDFs to ingest")
     _, chunks = parse_pdfs(files=pdfs, config=cfg)
+    if not chunks:
+        raise RuntimeError("No chunks were produced; no index was written")
     print(f"[build_kb_22] {len(chunks)} chunks parsed")
 
     # Coerce non-scalar metadata fields to strings so ChromaDB accepts them.
@@ -105,29 +80,35 @@ def build_22_paper_db(force_rebuild: bool = True) -> tuple[int, int]:
                 ee and not all(isinstance(x, str) for x in ee)
             ):
                 ch.excluded_embed_metadata_keys = list(ee) if ee else []
-    print(f"[build_kb_22] metadata fields coerced to str/int/float/None")
+    print("[build_kb_22] metadata fields coerced to str/int/float/None")
 
     # Build embedder
-    embed_model = HuggingFaceEmbedding(model_name=EMBED_MODEL)
+    embed_model = HuggingFaceEmbedding(model_name=cfg.embedding_model)
 
     # ChromaDB persist
-    client = chromadb.PersistentClient(path=str(_DB_PATH))
+    client = chromadb.PersistentClient(path=str(output))
     collection = client.get_or_create_collection(_COLLECTION_NAME)
     vector_store = ChromaVectorStore(chroma_collection=collection)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
     print(f"[build_kb_22] Embedding {len(chunks)} chunks ... (this will take a few minutes)")
-    index = VectorStoreIndex.from_documents(
+    VectorStoreIndex.from_documents(
         chunks,
         storage_context=storage_context,
         embed_model=embed_model,
         show_progress=True,
     )
 
+    (output / "embedding-manifest.json").write_text(
+        json.dumps({"embedding_model": cfg.embedding_model}, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     final_count = collection.count()
     print(f"[build_kb_22] Done: {final_count} chunks in {_COLLECTION_NAME}")
     return len(pdfs), len(chunks)
 
 
 if __name__ == "__main__":
-    build_22_paper_db(force_rebuild=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=_DB_PATH, help="New or empty directory")
+    build_22_paper_db(output=parser.parse_args().output)

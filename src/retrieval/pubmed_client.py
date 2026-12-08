@@ -6,8 +6,8 @@ Provides two thin wrappers over the public Entrez API:
 
 No API key required for low-volume use (<3 req/sec) but we always pass
 ``tool`` and ``email`` per NCBI's etiquette policy. The client uses
-``requests`` directly and parses JSON (``retmode=json``) to avoid pulling
-in extra XML libraries.
+``requests`` directly; search/summary use JSON, and article details use
+the documented PubMed EFetch XML format.
 
 Example:
     >>> hits = search_pubmed("pembrolizumab bladder cancer", max_results=5)
@@ -19,22 +19,25 @@ Example:
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
-from urllib.parse import urlencode
+from xml.etree import ElementTree
 
 import requests
 
 _BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 _TOOL = "OncoImmunoRAG"
-_EMAIL = "research@oncoimmunorag.local"   # per their etiquette policy
+_EMAIL = "research@oncoimmunorag.local"  # per their etiquette policy
 
 
 @dataclass
 class PubMedHit:
     """Lightweight record returned by ``esearch`` (title/author/year may be
     populated by the convenience fetch in :func:`search_pubmed`)."""
+
     pmid: str
     title: str = ""
     authors: list[str] = field(default_factory=list)
@@ -50,6 +53,7 @@ class PubMedHit:
 @dataclass
 class PubMedDetail:
     """Full record returned by ``efetch``."""
+
     pmid: str
     title: str = ""
     authors: list[str] = field(default_factory=list)
@@ -69,17 +73,13 @@ def _get(url: str, params: dict[str, Any], timeout: int = 30) -> dict:
     try:
         resp = requests.get(url, params=params, timeout=timeout)
     except requests.RequestException as exc:
-        raise RuntimeError(f"PubMed request failed: {exc}") from exc
+        raise RuntimeError("PubMed request failed") from exc
     if resp.status_code != 200:
-        raise RuntimeError(
-            f"PubMed HTTP {resp.status_code}: {resp.text[:200]}"
-        )
+        raise RuntimeError(f"PubMed HTTP {resp.status_code}")
     try:
         return resp.json()
     except ValueError as exc:
-        raise RuntimeError(
-            f"PubMed returned non-JSON body: {resp.text[:200]}"
-        ) from exc
+        raise RuntimeError("PubMed returned a non-JSON response") from exc
 
 
 def _esearch(query: str, retmax: int, mindate: str, maxdate: str) -> list[str]:
@@ -97,7 +97,7 @@ def _esearch(query: str, retmax: int, mindate: str, maxdate: str) -> list[str]:
         "email": _EMAIL,
     }
     payload = _get(f"{_BASE}/esearch.fcgi", params)
-    idlist = (((payload or {}).get("esearchresult") or {}).get("idlist") or [])
+    idlist = ((payload or {}).get("esearchresult") or {}).get("idlist") or []
     return [str(x) for x in idlist]
 
 
@@ -121,90 +121,91 @@ def _esummary(pmids: list[str]) -> list[dict]:
     out: list[dict] = []
     for pmid in pmids:
         rec = result.get(pmid)
-        if isinstance(rec, dict):
-            out.append(rec)
+        # Keep one slot per PMID; a partial upstream response must not
+        # shift the next paper's metadata into the wrong result.
+        out.append(rec if isinstance(rec, dict) else {})
     return out
 
 
 def _efetch(pmid: str) -> PubMedDetail:
-    """Hit ``efetch.fcgi`` for the abstract text."""
-    params = {
-        "db": "pubmed",
-        "id": pmid,
-        "retmode": "json",  # Force JSON; PubMed returns JSON-with-abstracts
-        "rettype": "abstract",
-        "tool": _TOOL,
-        "email": _EMAIL,
-    }
-    raw = _get(f"{_BASE}/efetch.fcgi", params)
-    return _parse_efetch_json(raw, pmid)
+    """Read one explicitly identified article via the documented XML API."""
+    params = {"db": "pubmed", "id": pmid, "retmode": "xml", "tool": _TOOL, "email": _EMAIL}
+    try:
+        response = requests.get(f"{_BASE}/efetch.fcgi", params=params, timeout=30)
+    except requests.RequestException as exc:
+        raise RuntimeError("PubMed EFetch transport failed") from exc
+    if response.status_code != 200:
+        raise RuntimeError(f"PubMed EFetch HTTP {response.status_code}")
+    return _parse_efetch_xml(response.content, pmid)
 
 
-def _parse_efetch_json(raw: dict, pmid: str) -> PubMedDetail:
-    """Parse ``efetch``'s JSON-with-abstracts shape.
+def _publication_year(*fields: object) -> str:
+    for value in fields:
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            match = re.search(r"(?<!\d)[12]\d{3}(?!\d)", str(value))
+            if match:
+                return match.group()
+    return ""
 
-    PubMed's JSON output is split into ``PubmedArticle`` / ``PubmedBookArticle``
-    lists; we accept either. Some records (e.g. proceedings) lack an abstract.
-    """
-    detail = PubMedDetail(pmid=pmid)
-    records = (raw or {}).get("PubmedArticle") or (raw or {}).get("PubmedBookArticle") or []
-    if not records:
-        return detail
-    rec = records[0]
-    medline = rec.get("MedlineCitation") or {}
-    art = rec.get("Article") or {}
-    journal_info = art.get("Journal") or {}
-    pubdate = journal_info.get("JournalIssue", {}).get("PubDate") or {}
 
-    detail.title = (art.get("ArticleTitle") or "").strip()
-    # Abstract — PubMed JSON splits it into multiple sections (label + text)
-    abstract_parts = art.get("Abstract", {}).get("AbstractText", [])
-    if isinstance(abstract_parts, list):
-        chunks = []
-        for part in abstract_parts:
-            if isinstance(part, dict):
-                chunks.append(part.get("text", "") or "")
-            else:
-                chunks.append(str(part))
-        detail.abstract = "\n\n".join(c for c in chunks if c).strip()
-    elif isinstance(abstract_parts, str):
-        detail.abstract = abstract_parts
+def _parse_efetch_xml(payload: bytes, pmid: str) -> PubMedDetail:
+    """Parse only the matching PubMed record, preserving inline abstract markup."""
+    if len(payload) > 8_000_000:
+        raise RuntimeError("PubMed EFetch response exceeds the size limit")
+    try:
+        xml = payload.decode("utf-8-sig")
+        if re.search(r"<!ENTITY|<!DOCTYPE[^>]*\[", xml, flags=re.IGNORECASE):
+            raise RuntimeError("PubMed XML contains unsupported entity declarations")
+        root = ElementTree.fromstring(xml)
+    except (UnicodeError, ElementTree.ParseError) as exc:
+        raise RuntimeError("PubMed EFetch returned invalid XML") from exc
 
-    # Authors
-    author_list = art.get("AuthorList", [])
-    for a in author_list:
-        last = a.get("LastName") or ""
-        init = a.get("Initials") or ""
-        if last:
-            detail.authors.append(f"{last} {init}".strip())
-
-    detail.journal = journal_info.get("Title") or ""
-    # PubDate can be {"Year": "2024"} or {"MedlineDate": "2024 Jan-Feb"}
-    detail.year = pubdate.get("Year") or (pubdate.get("MedlineDate") or "").split()[:1] or [""]
-
-    # MeSH terms (for `term` MeSH-major filter, can be used by downstream
-    # callers to detect RCT vs single-arm markers).
-    mesh_list = medline.get("MeshHeadingList") or []
-    for m in mesh_list:
-        d = m.get("DescriptorName") or {}
-        name = d.get("#text") or d.get("str") or ""
-        if name:
-            detail.mesh_terms.append(name)
-
-    # Publication types
-    pt_list = art.get("PublicationTypeList") or []
-    for p in pt_list:
-        v = p.get("#text") or p.get("str") or ""
-        if v:
-            detail.publication_types.append(v)
-
-    # DOI
-    for id_obj in art.get("ELocationID", []):
-        if id_obj.get("EIdType") == "doi":
-            detail.doi = id_obj.get("#text") or id_obj.get("str") or ""
+    for citation in root.findall(".//MedlineCitation"):
+        if (citation.findtext("PMID") or "").strip() != pmid:
+            continue
+        article = citation.find("Article")
+        if article is None:
             break
+        detail = PubMedDetail(pmid=pmid)
 
-    return detail
+        def text(element):
+            return "".join(element.itertext()).strip() if element is not None else ""
+
+        detail.title = text(article.find("ArticleTitle"))
+        detail.journal = text(article.find("Journal/Title"))
+        detail.year = _publication_year(
+            article.findtext("Journal/JournalIssue/PubDate/Year"),
+            article.findtext("Journal/JournalIssue/PubDate/MedlineDate"),
+        )
+        parts = []
+        for node in article.findall("Abstract/AbstractText"):
+            value = text(node)
+            if value:
+                label = node.get("Label")
+                parts.append(f"{label}: {value}" if label else value)
+        detail.abstract = "\n\n".join(parts)
+        for author in article.findall("AuthorList/Author"):
+            name = text(author.find("CollectiveName")) or " ".join(
+                x for x in (text(author.find("LastName")), text(author.find("Initials"))) if x
+            )
+            if name:
+                detail.authors.append(name)
+        detail.mesh_terms = [
+            value
+            for node in citation.findall("MeshHeadingList/MeshHeading/DescriptorName")
+            if (value := text(node))
+        ]
+        detail.publication_types = [
+            value
+            for node in article.findall("PublicationTypeList/PublicationType")
+            if (value := text(node))
+        ]
+        for node in article.findall("ELocationID"):
+            if node.get("EIdType") == "doi" and (value := text(node)):
+                detail.doi = value
+                break
+        return detail
+    raise RuntimeError("PubMed EFetch did not include an article matching the requested PMID")
 
 
 # ----------------------------------------------------------------------
@@ -215,7 +216,7 @@ def search_pubmed(
     *,
     max_results: int = 10,
     mindate: str = "2021/01/01",
-    maxdate: str = "2026/12/31",
+    maxdate: str | None = None,
     field_filter: str | None = "Title/Abstract",
     lang: str = "eng",
     fetch_summaries: bool = True,
@@ -226,7 +227,7 @@ def search_pubmed(
         query: Free-text PubMed query, e.g. "pembrolizumab BCG unresponsive".
         max_results: Max PMIDs to return (capped at NCBI's per-request limit).
         mindate: Earliest date (``YYYY/MM/DD``); default ``2021/01/01``.
-        maxdate: Latest date; default ``2026/12/31``.
+        maxdate: Latest date; defaults to today.
         field_filter: When set (default ``Title/Abstract``), restricts the
             term-matching to those fields via ``[Title/Abstract]`` tag.
         lang: Restrict language; default ``eng``.
@@ -247,7 +248,12 @@ def search_pubmed(
     if lang:
         term = f"{term} AND ({lang}[Language])"
 
-    pmids = _esearch(term, retmax=max_results, mindate=mindate, maxdate=maxdate)
+    pmids = _esearch(
+        term,
+        retmax=max_results,
+        mindate=mindate,
+        maxdate=date.today().strftime("%Y/%m/%d") if maxdate is None else maxdate,
+    )
     if not pmids:
         return []
     hits = [PubMedHit(pmid=p) for p in pmids]
@@ -260,12 +266,11 @@ def search_pubmed(
             summaries = _esummary(pmids)
         except RuntimeError:
             return hits
-        for hit, summary in zip(hits, summaries):
+        for hit, summary in zip(hits, summaries, strict=False):
             hit.title = (summary.get("title") or "").strip()
             hit.journal = (summary.get("source") or summary.get("fulljournalname") or "").strip()
             # ``pubdate`` is often "2024 Jan" or "2024"
-            pubdate = summary.get("pubdate") or summary.get("sortfirstauthor") or ""
-            hit.year = pubdate.split()[:1] or [""]
+            hit.year = _publication_year(summary.get("pubdate"), summary.get("epubdate"))
             hit.authors = [
                 a.get("name", "") for a in (summary.get("authors") or []) if a.get("name")
             ]

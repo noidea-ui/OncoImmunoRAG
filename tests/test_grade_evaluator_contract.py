@@ -18,9 +18,9 @@ accepted vocabulary, error behaviour, and that data flows from input to output.
 
 What is deliberately **not** asserted: any specific grade, score or reasoning
 string. The quantisation thresholds are double-tracked between the prompt and
-the Python rule engine (CURRENT_ISSUES.md ISSUE-013) and ``effect_size`` is
-unvalidated (ISSUE-014). Asserting numeric outcomes would freeze known defects
-as if they were the contract.
+the Python rule engine (CURRENT_ISSUES.md ISSUE-013) and this suite does not
+validate extracted outcomes or study identity (ISSUE-014). Asserting numeric
+outcomes would freeze known defects as if they were the contract.
 
 Run::
 
@@ -233,39 +233,84 @@ def test_prompt_carries_every_chunk():
 
 
 @pytest.mark.contract
-def test_prompt_blocks_are_numbered():
-    """The cross-paper guard tells the model to bucket by file name, but the
-    formatter emits only ``[片段 N]`` with no file name (ISSUE-009). This test
-    pins the observable formatter output so the contradiction stays visible.
-    """
+def test_prompt_blocks_are_numbered_and_legacy_source_is_unverified() -> None:
     llm = FakeLLM(VALID_PAYLOAD)
-    grade_extraction(_CHUNKS, llm=llm, cfg=load_config(), canonical_file_name=_FILE)
+    result = grade_extraction(_CHUNKS, llm=llm, cfg=load_config(), canonical_file_name=_FILE)
     user_prompt = llm.calls[0]["messages"][1]["content"]
     assert "[片段 1]" in user_prompt
-    assert _FILE not in user_prompt, (
-        "file names are not currently rendered into the prompt (ISSUE-009) — "
-        "if this assertion starts failing the guard may have been fixed"
-    )
+    assert "来源文件：" not in user_prompt
+    assert "[来源未核验]" in result.grade_reasoning
 
 
-# ---------------------------------------------------------------------------
-# Cross-paper telemetry
-# ---------------------------------------------------------------------------
-@pytest.mark.unit
-def test_cross_paper_note_present_for_multi_file_chunks():
-    """Contract: retrieval spanning several PDFs must be surfaced in the output."""
-    result = _grade(
-        VALID_PAYLOAD,
-        chunk_file_names=[_FILE, "SomeOther.pdf"],
+@pytest.mark.integration
+def test_grader_only_sends_labeled_target_chunks_and_preserves_order() -> None:
+    llm = FakeLLM(VALID_PAYLOAD)
+    result = grade_extraction(
+        ["foreign HR 0.47", "target first HR 0.28", "no provenance", "target second"],
+        llm=llm,
+        cfg=load_config(),
         canonical_file_name=_FILE,
+        chunk_file_names=["Another.pdf", _FILE, None, _FILE],
     )
-    assert "[跨文献检索]" in result.grade_reasoning
+    prompt = llm.calls[0]["messages"][1]["content"]
+    assert f'目标文件："{_FILE}"' in prompt
+    assert f'[片段 1] 来源文件："{_FILE}"' in prompt
+    assert prompt.index("target first") < prompt.index("target second")
+    assert "共 2 段" in prompt
+    assert "foreign HR" not in prompt
+    assert "no provenance" not in prompt
+    assert "[跨文献检索] 已排除 2 段" in result.grade_reasoning
+    assert "尚未核验研究、亚组或结局归属" in result.grade_reasoning
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("sources", "message"),
+    [
+        ([], "片段和来源数量不一致"),
+        (["Another.pdf"], "缺少能归到目标文献"),
+        ([None], "缺少能归到目标文献"),
+    ],
+)
+def test_missing_target_or_malformed_source_metadata_never_calls_llm(
+    sources: list[str | None], message: str
+) -> None:
+    llm = FakeLLM(VALID_PAYLOAD)
+    with pytest.raises(ValueError, match=message):
+        grade_extraction(_CHUNKS, llm=llm, canonical_file_name=_FILE, chunk_file_names=sources)
+    assert not llm.calls
+
+
+@pytest.mark.integration
+def test_foreign_only_hr_is_withheld_before_scoring() -> None:
+    llm = FakeLLM(dict(VALID_PAYLOAD, effect_size="HR=0.470"))
+    with pytest.raises(ValueError, match="HR 仅出现在已排除的片段中"):
+        grade_extraction(
+            ["Target survival HR 0.82", "Other trial hazard ratio 0·47"],
+            canonical_file_name="target/paper.pdf",
+            chunk_file_names=["target/paper.pdf", "other/paper.pdf"],
+            llm=llm,
+            cfg=load_config(),
+        )
+    assert "Other trial" not in llm.calls[0]["messages"][1]["content"]
 
 
 @pytest.mark.unit
-def test_no_cross_paper_note_for_single_file_chunks():
+def test_same_hr_in_both_files_is_not_evidence_of_a_source_conflict() -> None:
+    result = _grade(
+        dict(VALID_PAYLOAD, effect_size="HR=0.28"),
+        chunks=["Target HR 0.28", "Other trial HR 0.28"],
+        chunk_file_names=[_FILE, "Another.pdf"],
+    )
+    assert result.effect_size == "HR=0.28"
+    assert "尚未核验" in result.grade_reasoning
+
+
+@pytest.mark.unit
+def test_no_cross_paper_note_for_single_file_chunks() -> None:
     result = _grade(VALID_PAYLOAD, chunk_file_names=[_FILE], canonical_file_name=_FILE)
     assert "[跨文献检索]" not in result.grade_reasoning
+    assert "[文件来源]" in result.grade_reasoning
 
 
 # ---------------------------------------------------------------------------

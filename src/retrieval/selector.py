@@ -54,15 +54,15 @@ behaviour is then identical to the pre-rerank version.
 
 from __future__ import annotations
 
-from typing import Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
 
 # Default retrieval depth. The task brief asks for top-5.
 _DEFAULT_TOP_K = 5
 
 # Table-summary slot policy. Mirrored in ``retrieval.query_engine`` so the
 # public ``QueryEngine`` picks up the same numbers.
-_TABLE_SUMMARY_KEEP_SMALL = 1   # top_k <= _TABLE_SUMMARY_KEEP_BOUNDARY
-_TABLE_SUMMARY_KEEP_LARGE = 2   # top_k >  _TABLE_SUMMARY_KEEP_BOUNDARY
+_TABLE_SUMMARY_KEEP_SMALL = 1  # top_k <= _TABLE_SUMMARY_KEEP_BOUNDARY
+_TABLE_SUMMARY_KEEP_LARGE = 2  # top_k >  _TABLE_SUMMARY_KEEP_BOUNDARY
 _TABLE_SUMMARY_KEEP_BOUNDARY = 7
 
 # Canonical-routing reserve when a target PDF is explicitly named. We
@@ -90,8 +90,8 @@ _RERANK_SECTION_WEIGHT: dict[str, float] = {
 # +0.20 / +0.05 numbers come from the spec — RCT systematic-bias risk is
 # lower than single-arm; both still beat "no registry entry" (default 0.0).
 _RERANK_GRADE_BOOST: dict[str, float] = {
-    "rct": 0.20,        # RCT / 系统评价 / Meta分析
-    "single_arm": 0.05, # 单臂试验 / 观察性
+    "rct": 0.20,  # RCT / 系统评价 / Meta分析
+    "single_arm": 0.05,  # 单臂试验 / 观察性
 }
 
 # Table-slice keywords (case-insensitive). When ANY appear in the chunk
@@ -107,11 +107,13 @@ _TABLE_SLICE_KEYWORDS: tuple[str, ...] = (
 
 # Maximum sum across all factors (used for telemetry only, not for
 # capping the score — the sum is open-ended by design).
-_RERANK_MAX_OBSERVED = sum([
-    max(_RERANK_SECTION_WEIGHT.values()),
-    max(_RERANK_GRADE_BOOST.values()),
-    0.25,  # table-slice constant
-])
+_RERANK_MAX_OBSERVED = sum(
+    [
+        max(_RERANK_SECTION_WEIGHT.values()),
+        max(_RERANK_GRADE_BOOST.values()),
+        0.25,  # table-slice constant
+    ]
+)
 
 
 def _section_type(hit: object) -> str:
@@ -130,15 +132,15 @@ def _take_with_cap(
     bucket: Sequence[object],
     slots: int,
     per_file_cap: int,
-) -> Tuple[List[object], List[object]]:
+) -> tuple[list[object], list[object]]:
     """Take up to ``slots`` items from ``bucket`` honouring per-file cap.
 
     Returns ``(taken, skipped)``. ``skipped`` contains items skipped
     because their file was already over ``per_file_cap`` — they remain
     eligible for back-fill.
     """
-    taken: List[object] = []
-    skipped: List[object] = []
+    taken: list[object] = []
+    skipped: list[object] = []
     counts: dict[str, int] = {}
     for h in bucket:
         fn = _file_name(h)
@@ -163,9 +165,9 @@ def _canonical_reserve(top_k: int) -> int:
 
 
 def _trial_design_for(
-    file_name: Optional[str],
+    file_name: str | None,
     registry_lookup,
-) -> Optional[str]:
+) -> str | None:
     """Return ``"rct"`` / ``"single_arm"`` / ``None`` for ``file_name``.
 
     Looks up the trial registry via the supplied ``registry_lookup``
@@ -207,7 +209,7 @@ def _chunk_text(hit: object) -> str:
     node = getattr(hit, "node", hit)
     getter = getattr(node, "get_content", None)
     if callable(getter):
-        return (getter() or "")
+        return getter() or ""
     return str(node) if node else ""
 
 
@@ -242,7 +244,7 @@ def rerank_hits(
     *,
     enabled: bool = True,
     registry_lookup=None,
-) -> List[object]:
+) -> list[object]:
     """Re-order ``hits`` by the additive rerank score.
 
     Inserted in the retrieval flow between MMR and
@@ -325,8 +327,8 @@ def select_top_k(
     hits: Iterable[object],
     top_k: int = _DEFAULT_TOP_K,
     *,
-    canonical_file: Optional[str] = None,
-) -> List[object]:
+    canonical_file: str | None = None,
+) -> list[object]:
     """Pick ``top_k`` hits from ``hits`` honouring the bucket policy.
 
     Args:
@@ -365,18 +367,15 @@ def select_top_k(
     per_file_cap = max(1, (top_k + 1) // 2)
 
     # ---- canonical routing (force-promote target paper) ------------------
-    forced: List[object] = []
+    forced: list[object] = []
     seen_ids: set[int] = set()
     canonical_hit: bool = False  # telemetry for tests
     if canonical_file:
         # Prefer Primary chunks of the canonical file.
         canonical_primary = [
-            h for h in raw
-            if _file_name(h) == canonical_file and _section_type(h) == "primary"
+            h for h in raw if _file_name(h) == canonical_file and _section_type(h) == "primary"
         ]
-        take_p, _ = _take_with_cap(
-            canonical_primary, canonical_reserve, per_file_cap
-        )
+        take_p, _ = _take_with_cap(canonical_primary, canonical_reserve, per_file_cap)
         forced.extend(take_p)
         seen_ids.update(id(h) for h in forced)
         # If Primary was unreachable (common when MMR pushes the
@@ -384,15 +383,13 @@ def select_top_k(
         # other sections so the prompt still has *some* signal from
         # the target paper.
         if not forced:
-            canonical_any = [
-                h for h in raw if _file_name(h) == canonical_file
-            ]
+            canonical_any = [h for h in raw if _file_name(h) == canonical_file]
             take_a, _ = _take_with_cap(canonical_any, 1, per_file_cap)
             forced.extend(take_a)
             seen_ids.update(id(h) for h in forced)
         canonical_hit = bool(forced)
 
-    selected: List[object] = list(forced)
+    selected: list[object] = list(forced)
     remaining = top_k - len(selected)
     if remaining <= 0:
         return selected[:top_k]
@@ -425,9 +422,7 @@ def select_top_k(
 
     # Primary bucket (excluding the ones already forced in).
     primary_pool = [h for h in primary if id(h) not in seen_ids]
-    primary_taken, primary_skipped = _take_with_cap(
-        primary_pool, remaining, per_file_cap
-    )
+    primary_taken, primary_skipped = _take_with_cap(primary_pool, remaining, per_file_cap)
     for h in primary_taken:
         if id(h) in seen_ids:
             continue
@@ -491,12 +486,43 @@ def select_top_k(
     return selected[:top_k]
 
 
+def select_diverse_top_k(hits: Iterable[object], top_k: int) -> list[object]:
+    """Limit source concentration across all buckets in cross-paper searches.
+
+    Single-paper retrieval does not use this policy. A sparse candidate pool
+    returns fewer excerpts rather than silently relaxing the cap.
+    """
+    if top_k <= 0:
+        return []
+    pool = list(hits)
+    cap = max(1, (top_k + 1) // 2)
+    counts: dict[str, int] = {}
+    seen: set[tuple[str, str | int]] = set()
+    selected: list[object] = []
+    for section in ("table_summary", "primary", "unknown", "secondary"):
+        for hit in pool:
+            node = getattr(hit, "node", hit)
+            meta = getattr(node, "metadata", None) or {}
+            name = meta.get("file_name")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            if _section_type(hit) != section or counts.get(name, 0) >= cap:
+                continue
+            key = (name, getattr(node, "node_id", None) or id(node))
+            if key in seen:
+                continue
+            seen.add(key)
+            counts[name] = counts.get(name, 0) + 1
+            selected.append(hit)
+            if len(selected) == top_k:
+                return selected
+    return selected
+
+
 __all__ = [
+    "get_rerank_enabled_default",
+    "rerank_hits",
+    "select_diverse_top_k",
     "select_top_k",
-    "_DEFAULT_TOP_K",
-    "_TABLE_SUMMARY_KEEP_SMALL",
-    "_TABLE_SUMMARY_KEEP_LARGE",
-    "_TABLE_SUMMARY_KEEP_BOUNDARY",
-    "_CANONICAL_PRIMARY_RESERVE_SMALL",
-    "_CANONICAL_PRIMARY_RESERVE_LARGE",
+    "set_rerank_enabled_default",
 ]

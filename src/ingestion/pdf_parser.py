@@ -53,36 +53,32 @@ except ImportError:  # pragma: no cover — fallback for slim installs
         ) from exc
 
 from ingestion.table_extractor import extract_table_summaries
-from utils.config_loader import AppConfig, load_config, resolve_config_path
-
+from utils.config_loader import AppConfig, load_config
+from utils.paths import data_path, data_root
 
 # ---- defaults mirror the keys in config.yaml ---------------------------
 _DEFAULT_CHUNK_SIZE = 1024
 _DEFAULT_CHUNK_OVERLAP = 200
 
 # Section-classification labels emitted as ``section_type`` metadata.
-_SECTION_PRIMARY = "primary"     # Abstract / Results / Conclusions
+_SECTION_PRIMARY = "primary"  # Abstract / Results / Conclusions
 _SECTION_SECONDARY = "secondary"  # Discussion / References / Background / Methods
-_SECTION_UNKNOWN = "unknown"      # fallback
+_SECTION_UNKNOWN = "unknown"  # fallback
 
-# Each tuple: ``(compiled regex, label)``. Patterns match a section header
-# that sits on its own line (allowing optional trailing punctuation /
-# whitespace). More-specific patterns come first so ``Materials and Methods``
-# wins over ``Methods``.
+# Match standalone section headings, optionally numbered. For inline
+# structured abstracts, require an explicit colon before body text.
+_SECTION_PREFIX = r"(?im)^[ \t]*(?:\d+(?:\.\d+)*[.)]?[ \t]+)?"
+_SECTION_SUFFIX = r"\b(?:[ \t]*[:：][ \t]*|[ \t]*\.?[ \t]*(?=\r?$))"
 _SECTION_RULES: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"(?im)^\s*abstract\b[ \t]*[:.]?[ \t]*$"),                  _SECTION_PRIMARY),
-    (re.compile(r"(?im)^\s*results?\b[ \t]*[:.]?[ \t]*$"),                  _SECTION_PRIMARY),
-    (re.compile(r"(?im)^\s*conclusions?\b[ \t]*[:.]?[ \t]*$"),               _SECTION_PRIMARY),
-    (re.compile(r"(?im)^\s*background\b[ \t]*[:.]?[ \t]*$"),                _SECTION_SECONDARY),
-    (re.compile(r"(?im)^\s*introduction\b[ \t]*[:.]?[ \t]*$"),              _SECTION_SECONDARY),
-    (re.compile(
-        r"(?im)^\s*(?:patients?|subjects?|materials?)\s+and\s+methods?\b"
-        r"[ \t]*[:.]?[ \t]*$"
-    ),                                                                      _SECTION_SECONDARY),
-    (re.compile(r"(?im)^\s*methods?\b[ \t]*[:.]?[ \t]*$"),                   _SECTION_SECONDARY),
-    (re.compile(r"(?im)^\s*discussion\b[ \t]*[:.]?[ \t]*$"),                 _SECTION_SECONDARY),
-    (re.compile(r"(?im)^\s*references?\b[ \t]*[:.]?[ \t]*$"),               _SECTION_SECONDARY),
-    (re.compile(r"(?im)^\s*bibliography\b[ \t]*[:.]?[ \t]*$"),              _SECTION_SECONDARY),
+    (re.compile(_SECTION_PREFIX + heading + _SECTION_SUFFIX), label)
+    for heading, label in (
+        (r"(?:abstract|results?|conclusions?)", _SECTION_PRIMARY),
+        (
+            r"(?:background|introduction|(?:(?:patients?|subjects?|materials?)"
+            r"[ \t]+and[ \t]+)?methods?|discussion|references?|bibliography)",
+            _SECTION_SECONDARY,
+        ),
+    )
 ]
 
 
@@ -135,7 +131,7 @@ def _split_document_by_sections(doc: Document) -> list[Document]:
     base_meta = dict(doc.metadata or {})
     out: list[Document] = []
     for span in _classify_section(doc.text):
-        chunk = doc.text[span.start:span.end].strip()
+        chunk = doc.text[span.start : span.end].strip()
         if not chunk:
             continue
         meta = dict(base_meta)
@@ -157,7 +153,7 @@ def _pdf_extractor() -> dict[str, object]:
 
 def _project_data_dir() -> Path:
     """Return ``<project_root>/data/raw`` regardless of the current working dir."""
-    return resolve_config_path().parent / "data" / "raw"
+    return data_path("raw")
 
 
 def load_pdfs(
@@ -176,8 +172,13 @@ def load_pdfs(
         FileNotFoundError: If neither ``data_dir`` nor ``files`` resolves to
             any PDFs.
     """
-    if files:
+    if files is not None:
         paths = [Path(p) for p in files]
+        if not paths:
+            raise FileNotFoundError("No PDF input files were specified")
+        names = [p.name.casefold() for p in paths]
+        if len(set(names)) != len(names):
+            raise ValueError("PDF inputs include duplicate filenames; rename them before indexing")
         missing = [p for p in paths if not p.is_file()]
         if missing:
             raise FileNotFoundError(f"PDF files not found: {missing}")
@@ -200,6 +201,31 @@ def load_pdfs(
     if not docs:
         raise FileNotFoundError("No PDF documents were loaded")
     return docs
+
+
+def _portable_source_metadata(meta: dict) -> dict:
+    """Don't persist a host-specific or externally supplied absolute path."""
+    metadata = dict(meta)
+    raw = metadata.pop("file_path", None)
+    if isinstance(raw, str) and raw:
+        path = Path(raw)
+        if path.is_absolute():
+            try:
+                metadata["file_path"] = path.relative_to(data_root()).as_posix()
+            except ValueError:
+                pass
+        elif ".." not in path.parts and "\\" not in raw and ":" not in raw:
+            metadata["file_path"] = path.as_posix()
+    return metadata
+
+
+def make_sentence_splitter(chunk_size: int, chunk_overlap: int) -> SentenceSplitter:
+    """Match chunking behavior without an implicit NLTK download."""
+    return SentenceSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        chunking_tokenizer_fn=lambda text: re.split(r"(?<=[.!?])(?=\s)|(?<=[。！？])", text),
+    )
 
 
 def chunk_documents(
@@ -231,7 +257,7 @@ def chunk_documents(
     size = chunk_size if chunk_size is not None else _DEFAULT_CHUNK_SIZE
     overlap = chunk_overlap if chunk_overlap is not None else _DEFAULT_CHUNK_OVERLAP
 
-    splitter = SentenceSplitter(chunk_size=size, chunk_overlap=overlap)
+    splitter = make_sentence_splitter(size, overlap)
 
     chunks: list[Document] = []
     chunk_idx = 0
@@ -250,7 +276,7 @@ def chunk_documents(
         # 2. Chunk each section separately so the section_type is preserved.
         nodes = splitter.get_nodes_from_documents(section_docs, show_progress=False)
         for node in nodes:
-            meta = dict(node.metadata or {})
+            meta = _portable_source_metadata(node.metadata or {})
             meta.setdefault("chunk_id", chunk_idx)
             meta.setdefault("file_name", meta.get("file_name", ""))
             meta.setdefault("section_type", _SECTION_UNKNOWN)
@@ -268,7 +294,7 @@ def chunk_documents(
     #    metadata; we just need globally-unique chunk_ids.
     if include_tables:
         for table_doc in extract_table_summaries(docs):
-            meta = dict(table_doc.metadata or {})
+            meta = _portable_source_metadata(table_doc.metadata or {})
             meta["chunk_id"] = chunk_idx
             chunks.append(
                 Document(
@@ -323,14 +349,9 @@ def main() -> None:
     for name in source_files:
         print(f"  - {name}")
     print(f"Chunks generated: {len(chunk_docs)}")
-    print(
-        f"  - prose (primary/secondary/unknown): {len(chunk_docs) - len(table_chunks)}"
-    )
+    print(f"  - prose (primary/secondary/unknown): {len(chunk_docs) - len(table_chunks)}")
     print(f"  - table_summary                       : {len(table_chunks)}")
-    print(
-        f"Splitter config : chunk_size={cfg.chunk_size}, "
-        f"chunk_overlap={cfg.chunk_overlap}"
-    )
+    print(f"Splitter config : chunk_size={cfg.chunk_size}, chunk_overlap={cfg.chunk_overlap}")
 
 
 __all__ = ["load_pdfs", "chunk_documents", "parse_pdfs", "main"]

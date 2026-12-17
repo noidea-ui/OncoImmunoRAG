@@ -28,7 +28,67 @@
       key => [key, [...new Set(rows.map(r => text(r[key])).filter(Boolean))].sort()]));
   }
 
-  function review(catalog, mode, rawScope = {}, keyword = "") {
+  // Finite vocabulary, not a medical language model. Only canonical IDs may leave this parser.
+  const GUIDES = Object.freeze([
+    ["trial","ev302","EV-302 / NCT04223856",["EV-302","EV302","NCT04223856"]],
+    ["trial","cm274","CheckMate 274 / NCT02632409",["CheckMate 274","CheckMate-274","NCT02632409"]],
+    ["population","liver_yes","With liver metastases / 有肝转移",["with liver metastases","有肝转移","伴肝转移"]],
+    ["population","liver_no","Without liver metastases / 无肝转移",["without liver metastases","no liver metastases","无肝转移","不伴肝转移"]],
+    ["population","itt","Intention-to-treat / 意向治疗",["intention-to-treat","ITT","意向治疗"]],
+    ["endpoint","interim_os","Interim OS only / 仅期中总生存",["interim overall survival","interim OS","期中总生存"]],
+    ["endpoint","os","Overall survival (including explicitly labeled interim OS) / 总生存",["overall survival","OS","总生存期","总生存"]],
+    ["endpoint","pfs","Progression-free survival (including BICR-assessed PFS) / 无进展生存",["progression-free survival","PFS","无进展生存期","无进展生存"]],
+  ]);
+  const GUIDE_BY_ID = new Map(GUIDES.map(([axis,id,label]) => [id,{axis,label}]));
+  const GUIDE_TERMS = GUIDES.flatMap(([,id,,aliases]) => aliases.map(alias => [norm(alias),id]))
+    .concat([["liver metastases","ask_liver"],["肝转移","ask_liver"]]).sort((a,b) => b[0].length - a[0].length);
+  function guidedPlan(input, populationChoice = "") {
+    let tail = norm(input);
+    const ids = [], axes = new Map();
+    const block = code => ({applied: true, code, ids: [], cutoff: null});
+    if (tail.length > 120) return block("unsupported");
+    let askLiver = false, cutoff = null;
+    while (tail) {
+      // Only whitespace separates terms. Negation, comparison, and logical operators are never discarded.
+      const date = /^(?:cutoff\s*[:：]\s*|数据截止\s*[:：]\s*)(\d{4}-\d{2}-\d{2})(?=$|\s)/u.exec(tail);
+      if (date) {
+        const d = new Date(date[1] + "T00:00:00Z");
+        if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10) !== date[1]) return block("invalid_date");
+        if (cutoff && cutoff !== date[1]) return block("conflict");
+        cutoff = date[1]; tail = tail.slice(date[0].length).trimStart(); continue;
+      }
+      const hit = GUIDE_TERMS.find(([token]) => tail.startsWith(token)
+        && !(/[a-z0-9]$/i.test(token) && /^[a-z0-9]/i.test(tail.slice(token.length))));
+      if (!hit) return block("unsupported");
+      const [token,id] = hit;
+      tail = tail.slice(token.length).trimStart();
+      if (id === "ask_liver") { askLiver = true; continue; }
+      const {axis} = GUIDE_BY_ID.get(id);
+      if (axes.has(axis) && axes.get(axis) !== id) return block("conflict");
+      if (!axes.has(axis)) { axes.set(axis,id); ids.push(id); }
+    }
+    if (askLiver) {
+      const explicit = {"With liver metastases":"liver_yes","Without liver metastases":"liver_no"};
+      if (!own(explicit,populationChoice)) return block("ask_liver");
+      const chosen = explicit[populationChoice];
+      if (axes.has("population") && axes.get("population") !== chosen) return block("conflict");
+      if (!axes.has("population")) ids.push(chosen);
+    }
+    return {applied: Boolean(ids.length || cutoff), code: "ok", ids, cutoff};
+  }
+  function guideMatches(row, plan) {
+    const endpoint = row.endpoint;
+    const match = {
+      ev302: row.nct === "NCT04223856", cm274: row.nct === "NCT02632409",
+      liver_yes: row.population === "With liver metastases", liver_no: row.population === "Without liver metastases",
+      itt: row.population === "Intention-to-treat", interim_os: endpoint === "Overall survival (interim)",
+      os: ["Overall survival","Overall survival (interim)"].includes(endpoint),
+      pfs: ["Progression-free survival","Progression-free survival (BICR)"].includes(endpoint),
+    };
+    return plan.ids.every(id => match[id] === true) && (!plan.cutoff || row.cutoff === plan.cutoff);
+  }
+
+  function review(catalog, mode, rawScope = {}, keyword = "", guided = "") {
     if (!["public", "synthetic"].includes(mode) || !own(catalog, mode)) throw Error("Unknown catalog mode");
     const rows = catalog[mode];
     const valid = options(rows);
@@ -42,10 +102,12 @@
       filters[key] = entered;
     }
     const query = norm(keyword).slice(0, 80);
+    const guide = guidedPlan(guided, filters.population);
+    let guidedExcluded = 0;
     let unknownExcluded = 0;
     let mismatchedExcluded = 0;
     const matches = [];
-    if (!invalid) {
+    if (!invalid && guide.code === "ok") {
       for (const row of rows) {
         const haystack = norm([row.title, row.alias, row.nct, row.locator].filter(Boolean).join(" "));
         if (query && !haystack.includes(query)) continue;
@@ -54,6 +116,7 @@
         }));
         if (checks.some(c => c.status === "mismatch")) { mismatchedExcluded++; continue; }
         if (checks.some(c => c.status === "unresolved")) { unknownExcluded++; continue; }
+        if (!guideMatches(row, guide)) { guidedExcluded++; continue; }
         matches.push({row, checks});
       }
     }
@@ -66,7 +129,7 @@
     }
     const docs = items => new Set(items.map(x => x.row.id)).size;
     return {
-      mode, filters, keywordApplied: Boolean(query), invalid, unknownExcluded, mismatchedExcluded,
+      mode, filters, guide, guidedExcluded, keywordApplied: Boolean(query), invalid, unknownExcluded, mismatchedExcluded,
       reports: docs(matches), locations: matches.length,
       groups: [...families].map(([nct, entries]) => ({nct, entries, reports: docs(entries),
         aliases: [...new Set(entries.map(i => i.row.alias).filter(Boolean))]})),
@@ -87,6 +150,7 @@
   }
 
   function makeReceipt(catalog, reviewState) {
+    if (reviewState.guide.code !== "ok") throw Error("Resolve guided query before exporting.");
     const approvedFilters = options(catalog[reviewState.mode]);
     const filters = Object.fromEntries(Object.entries(reviewState.filters).filter(
       ([k, v]) => own(approvedFilters, k) && approvedFilters[k].includes(v)));
@@ -102,8 +166,13 @@
     }
     const project = items => items.filter(i => allowed.has(i.row.key)).map(record);
     return {
-      schema: "evidence-review-receipt-v1", catalog: catalog.id, mode: reviewState.mode,
+      schema: "evidence-review-receipt-v2", catalog: catalog.id, mode: reviewState.mode,
       intended_use: "Prototype discovery receipt, not adjudicated evidence or medical advice.",
+      guided_scope_ids: reviewState.guide.ids.filter(id => GUIDE_BY_ID.has(id)),
+      guided_cutoff: approvedFilters.cutoff.includes(reviewState.guide.cutoff) ? reviewState.guide.cutoff : null,
+      guided_cutoff_not_in_catalog: Boolean(reviewState.guide.cutoff && !approvedFilters.cutoff.includes(reviewState.guide.cutoff)),
+      guided_text_included: false,
+      guided_excluded: reviewState.guidedExcluded,
       filters, literal_search_used: reviewState.keywordApplied, literal_search_included: false,
       unknown_scope_excluded: reviewState.unknownExcluded, mismatch_excluded: reviewState.mismatchedExcluded,
       reports: reviewState.reports, locations: reviewState.locations, registry_families: reviewState.groups.length,
@@ -121,6 +190,7 @@
       return node;
     };
     const modeNote = byId("mode-note"), form = byId("filters"), fields = byId("scope-fields");
+    const guidedInput = byId("guided-query");
     const input = byId("keyword"), rootResults = byId("families");
     const comparison = byId("comparison"), activeCompare = byId("compare-content");
     const selected = new Map();
@@ -245,7 +315,17 @@
     function run() {
       selected.clear(); renderCompare();
       const scope = Object.fromEntries(Object.keys(FIELDS).map(k => [k, byId("scope-" + k).value]));
-      current = review(catalog, mode, scope, input.value);
+      current = review(catalog, mode, scope, input.value, guidedInput.value);
+      const issues = {
+        unsupported:"Unknown wording. Use only a listed expression or exact filters; nothing was silently dropped. / 含未识别词，请改用示例或筛选条件。",
+        conflict:"Incompatible terms in one scope. Choose one value per category. / 同一条件有冲突，请保留一个值。",
+        ask_liver:"With or without liver metastases? Choose a Population and apply again. / 请在 Population 选有或无肝转移，再点 Apply scope。",
+        invalid_date:"Use a valid full calendar date after cutoff: or 数据截止: (YYYY-MM-DD).",
+      };
+      const blocked = current.guide.code !== "ok";
+      byId("export").disabled = blocked;
+      byId("guide-status").textContent = blocked ? issues[current.guide.code] : "";
+      if (current.guide.code === "ask_liver") byId("scope-population").focus();
       const n = Object.keys(REPORT_FIELDS).filter(key => own(current.filters, key)).length;
       const badge = byId("report-scope-count");
       badge.hidden = n === 0;
@@ -254,9 +334,14 @@
         + " catalog entry/entries · " + current.groups.length + " explicit registry family group(s)"
         + (current.unboundReports ? " · " + current.unboundReports + " unbound report(s)" : "");
       const filtered = Object.entries(current.filters).map(([k, v]) => FIELDS[k] + ": " + v);
+      for (const id of current.guide.ids) filtered.push(GUIDE_BY_ID.get(id).label);
+      if (current.guide.cutoff) filtered.push("Analysis cutoff: " + current.guide.cutoff);
+      if (blocked) filtered.push("Guided query not applied: resolve the notice before reviewing sources.");
       if (current.keywordApplied) filtered.push("Literal search applied (text not retained in receipt)");
       byId("active-scope").textContent = filtered.length ? filtered.join(" · ") : "No filters selected";
       byId("unresolved").replaceChildren();
+      if (current.guidedExcluded) byId("unresolved").append(el("p", current.guidedExcluded
+        + " entries did not satisfy all guided conditions (including unknown values)."));
       if (current.unknownExcluded) byId("unresolved").append(el("p", current.unknownExcluded
         + " catalog entry/entries were excluded because at least one requested field was unverified."));
       if (current.mismatchedExcluded) byId("unresolved").append(el("p", current.mismatchedExcluded
@@ -271,15 +356,16 @@
         "Unbound records are not assigned to a trial family or counted as independent trials.", current.unbound, true));
       if (!current.locations) {
         const empty = el("div", undefined, "empty");
-        empty.append(el("h3", "No catalog entries match your scope"),
-          el("p", "Try removing one filter. An empty result does not mean relevant research is unavailable."));
+        empty.append(el("h3", blocked ? "Query needs clarification / 请确认检索条件" : "No catalog entries match your scope"),
+          el("p", blocked ? issues[current.guide.code] : "No automatic broadening. An empty result does not mean relevant research is unavailable."));
         rootResults.append(empty);
       }
       syncCompareBoxes();
     }
 
     function setMode(value) {
-      mode = value; input.value = "";
+      mode = value; input.value = ""; guidedInput.value = "";
+      byId("guided-wrap").hidden = value !== "public";
       byId("report-scope").open = false;
       modeNote.textContent = mode === "public"
         ? "Publisher bibliography and figure locations only; no clinical adjudication."
@@ -290,7 +376,7 @@
       radio.addEventListener("change", () => { if (radio.checked) setMode(radio.value); });
     }
     form.addEventListener("submit", e => { e.preventDefault(); run(); });
-    byId("reset").addEventListener("click", () => { input.value = ""; populate(); run(); });
+    byId("reset").addEventListener("click", () => { input.value = ""; guidedInput.value = ""; populate(); run(); });
     byId("clear-compare").addEventListener("click", () => {
       selected.clear(); syncCompareBoxes(); renderCompare();
       rootResults.querySelector("input[type=checkbox]")?.focus();
@@ -304,7 +390,7 @@
     setMode(mode);
   }
 
-  const api = {FIELDS, options, review, contrast, makeReceipt, sourceURL};
+  const api = {FIELDS, guidedPlan, options, review, contrast, makeReceipt, sourceURL};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root.document && root.EvidenceCatalog) mount(root.document, root.EvidenceCatalog);
 })(globalThis);

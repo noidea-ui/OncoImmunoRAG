@@ -132,3 +132,38 @@ test("receipt records exact chosen report filters and not literal search input",
   assert.equal(receipt.literal_search_included, false);
   assert.ok(!JSON.stringify(receipt).includes(" FOLLOW-Up  "));
 });
+
+// Regression fixtures for fixed public metadata. No accuracy or usability claims.
+const q = (input,filters={}) => app.review(catalog,"public",filters,"",input);
+const keys = state => state.groups.flatMap(g => g.entries.map(x => x.row.key));
+test("bilingual guided terms distinguish opposite populations and endpoints", () => {
+  for (const [input,key] of [
+    ["EV-302 有肝转移 OS","ev302-f3b"], ["EV302 无肝转移 PFS","ev302-f3c"],
+    ["NCT04223856 without liver metastases overall survival","ev302-f3d"],
+    ["ev302 WITH LIVER METASTASES progression-free survival","ev302-f3a"],
+  ]) assert.deepEqual(keys(q(input)),[key]);
+  assert.equal(q("CheckMate 274 ITT interim OS").locations,2);
+  assert.equal(q("OS",{endpoint:"Progression-free survival (BICR)"}).locations,0);
+});
+test("bare polarity prompts; unrecognized, conflicting and unsupported negation do not broaden", () => {
+  const ambiguous = q("EV-302 肝转移 OS"); assert.equal(ambiguous.locations,0);
+  assert.equal(ambiguous.guide.code,"ask_liver");
+  assert.deepEqual(keys(q("EV-302 肝转移 OS",{population:"Without liver metastases"})),["ev302-f3d"]);
+  for (const input of ["EV-302 not OS","EV-302 OS OSNOT","EV-302 无肺转移 OS","EV-302 OR OS","not without liver metastases","OS PFS","EV-302 CheckMate 274","肝转移 或 无肝转移"]) {
+    const s = q(input); assert.notEqual(s.guide.code,"ok"); assert.equal(s.locations,0);
+    assert.throws(() => app.makeReceipt(catalog,s));
+  }
+});
+test("dates must be labeled full cutoffs, never inferred from publication year", () => {
+  assert.equal(q("EV-302 OS cutoff:2023-08-08").locations,2);
+  assert.equal(q("CheckMate 274 OS cutoff:2023-08-08").locations,0);
+  for (const term of ["2025","August 2025","2023-08-08","cutoff:2023-02-29","cutoff:2025","published:2023-08-08"])
+    assert.notEqual(q("EV-302 "+term).guide.code,"ok");
+  const receipt = app.makeReceipt(catalog,q("eV-302 有肝转移 OS 数据截止:2023-08-08"));
+  assert.deepEqual(receipt.guided_scope_ids,["ev302","liver_yes","os"]);
+  assert.equal(receipt.guided_cutoff,"2023-08-08"); assert.equal(receipt.guided_text_included,false);
+  assert.ok(!JSON.stringify(receipt).includes("有肝转移"));
+  const absent=app.makeReceipt(catalog,q("cutoff:1985-04-04"));
+  assert.equal(absent.guided_cutoff,null); assert.ok(absent.guided_cutoff_not_in_catalog);
+  assert.ok(!JSON.stringify(absent).includes("1985-04-04"));
+});

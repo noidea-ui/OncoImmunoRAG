@@ -57,3 +57,10 @@ abstentions, and time to source. Have two medical contributors independently
 check a small reference set against primary sources and ask the supervising
 clinician to adjudicate disagreements, before making performance claims.
 No live testing or external contact is part of this prototype.
+
+## Guided bilingual discovery (experimental branch)
+In **Public reference metadata**, enter `EV-302 有肝转移 OS` in Guided query, then Apply scope. For this catalog it narrows to Figure 3B; `EV-302 无肝转移 PFS` returns Figure 3C. The bare `EV-302 肝转移 OS` returns no source until you choose With or Without liver metastases under Population and apply again. The active scope states the matched vocabulary. To change it, edit the query or a select menu and apply again. Reset clears both. Literal search still exists separately; all submitted conditions are intersected.
+
+This is a finite bilingual vocabulary, **not free-text question answering, semantic retrieval, or proof of clinical correctness**. OS includes labeled interim OS, PFS includes explicitly labeled BICR PFS, and the original row keeps the exact label. Use interim OS for that narrower scope. Unknown wording, inconsistent tokens, and unsupported negation block results and export. Use `cutoff:YYYY-MM-DD` or `数据截止:YYYY-MM-DD`; publication dates, dates without a cutoff label, and follow-up years do not become analysis cutoffs. An empty set means only that the bundled metadata does not satisfy all constraints.
+
+Receipt v2 adds canonical guided IDs and an explicitly requested date only if listed in the active catalog, not verbatim input or unmatched dates. These are isolated functional regression cases, not a held-out evaluation or clinician test.

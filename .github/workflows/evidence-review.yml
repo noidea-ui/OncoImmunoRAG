@@ -1,93 +1,59 @@
-name: Evidence review prototype offline checks
+name: Evidence review guided query offline checks
 on:
   push:
-    branches: ['dot/evidence-review-report-scope']
+    branches: ['dot/evidence-review-guided-query']
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 5
     env:
-      BASE: '8aef012d4fa0e8c06cf02ddf5080baab241cd8b2'
-      PARENT: '16e1eb6ac64498a3ea216354a33ed542385c0e49'
+      PARENT: '9ff73d87d89ef716a7424c8d1e3a973e2420a03f'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only the exact seven new prototype files
+      - name: Require only guided prototype and test changes
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$BASE" "$PARENT"
           git merge-base --is-ancestor "$PARENT" HEAD
-          diff -u <(cat <<'EOF'
-          A	.github/workflows/evidence-review.yml
-          A	demo/evidence-review/app.js
-          A	demo/evidence-review/catalog.js
-          A	demo/evidence-review/index.html
-          A	demo/evidence-review/styles.css
-          A	docs/evidence-review.md
-          A	tests/test_evidence_review.mjs
-          EOF
-          ) <(git diff --name-status --no-renames "$BASE" HEAD --)
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
           M	demo/evidence-review/app.js
           M	demo/evidence-review/index.html
-          M	demo/evidence-review/styles.css
           M	docs/evidence-review.md
+          A	tests/evidence_review_guided_dom.js
           M	tests/test_evidence_review.mjs
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
-      - name: Run required offline Node tests as non-root
+      - name: Offline logic and receipt regression
         run: |
           set -euo pipefail
           node_bin="$(command -v node)"
           host="$(readlink /proc/self/ns/net)"
-          sudo -n timeout --kill-after=5s 110s unshare --net \
+          sudo -n timeout --kill-after=5s 90s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
             EVIDENCE_NET_HOST="$host" "$node_bin" --test tests/test_evidence_review.mjs
-  browser-render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - name: Optional render-only check with preinstalled Chrome
+      - name: Exercise public search form in preinstalled offline Chrome
         run: |
           set -euo pipefail
-          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          if test -z "$chrome"; then
-            echo "::notice::BROWSER_RENDER_SKIPPED No preinstalled Chrome/Chromium"
-            exit 0
-          fi
-          work="$(mktemp -d "$RUNNER_TEMP/oe-browser.XXXXXXXX")"
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          work="$(mktemp -d "$RUNNER_TEMP/oe-guided.XXXXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
+          cp demo/evidence-review/{app.js,catalog.js,styles.css} "$work/"
+          sed '/<script defer src="app.js"><\/script>/a\  <script defer src="ci.js"></script>' demo/evidence-review/index.html > "$work/index.html"
+          cp tests/evidence_review_guided_dom.js "$work/ci.js"
           host="$(readlink /proc/self/ns/net)"
-          if ! sudo -n timeout --kill-after=5s 30s unshare --net \
+          sudo -n timeout --kill-after=5s 45s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
             bash -euc '
               test "$(readlink /proc/self/ns/net)" != "$1"
               test "$(id -u)" != 0
               exec "$2" --headless --no-sandbox --no-first-run --disable-gpu \
                 --disable-background-networking --disable-sync --no-default-browser-check \
-                --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "$4"
-            ' bash "$host" "$chrome" "$work" "file://$GITHUB_WORKSPACE/demo/evidence-review/index.html" \
-            >"$work/rendered.html" 2>"$work/chrome.log"; then
-            echo "::warning::BROWSER_RENDER_UNVERIFIED Chrome could not dump DOM in the offline runner"
-            tail -c 2600 "$work/chrome.log" || true
-            exit 1
-          fi
-          if ! grep -Fq '4 report(s) · 5 catalog entry/entries · 2 explicit registry family group(s)' "$work/rendered.html" ||
-             ! grep -Fq 'data-location="demo-a2-marker"' "$work/rendered.html" ||
-             ! grep -Fq 'id="scope-cutoff"' "$work/rendered.html" ||
-             ! grep -Fq 'id="scope-version"' "$work/rendered.html" ||
-             grep -Eq '<details[^>]*id="report-scope"[^>]*[[:space:]]open([[:space:]]|=|>)' "$work/rendered.html"; then
-            echo "::warning::BROWSER_RENDER_UNVERIFIED Required initial render and collapsed scope markers did not match"
-            tail -c 2600 "$work/chrome.log" || true
-            exit 1
-          fi
-          echo "BROWSER_RENDER_PASS Bundled scripts rendered synthetic counts, marker and collapsed report fields. No interaction claim."
+                --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "file://$3/index.html"
+            ' bash "$host" "$chrome" "$work" > "$work/dom.html" 2> "$work/chrome.log"
+          grep -Fq 'data-guided-ci="passed"' "$work/dom.html"
+          echo "GUIDED_BROWSER_PASS: catalog switch, ambiguity resolution, polarity, endpoints, date scope, unsupported wording."

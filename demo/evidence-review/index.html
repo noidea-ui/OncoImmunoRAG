@@ -36,7 +36,15 @@
         <form id="filters" class="pane" aria-labelledby="filter-title">
           <h2 id="filter-title">Define your scope</h2>
           <p class="muted">Filters use exact catalog values. Unverified fields never count as a match.</p>
-          <label for="keyword">Report title, trial name, NCT or locator</label>
+          <div id="guided-wrap" hidden>
+            <label for="guided-query">Guided query / 组合检索</label>
+            <input id="guided-query" type="search" maxlength="120" autocomplete="off" placeholder="EV-302 有肝转移 OS" aria-describedby="guided-help guide-status">
+            <details><summary>Supported terms / 可用词</summary>
+              <p id="guided-help">Combine EV-302 or CheckMate 274, 有肝转移 (with liver metastases), 无肝转移 (without liver metastases), ITT, OS, interim OS, or PFS. Optional: cutoff:2023-08-08. Only explicit analysis dates, not publication dates. Bare 肝转移 requires a Population choice. OS includes labeled interim OS; PFS includes BICR-assessed PFS. This is a fixed vocabulary, not a chatbot.</p>
+            </details>
+            <p id="guide-status" role="status" aria-live="polite"></p>
+          </div>
+          <label for="keyword">Optional literal match: Report title, trial name, NCT or locator</label>
           <input type="search" id="keyword" maxlength="80" autocomplete="off" placeholder="e.g. follow-up">
           <div id="scope-fields"></div>
           <details class="advanced-scope" id="report-scope">
@@ -49,7 +57,7 @@
       </div>
       <section id="results" class="results" aria-labelledby="result-title" tabindex="-1">
         <div class="results-head"><div><p class="eyebrow">Search results</p><h2 id="result-title">Evidence reports</h2></div><button id="export" type="button" class="plain">Export search receipt</button></div>
-        <p id="receipt-note" class="visually-hidden">Includes only selected catalog filters, report metadata, and counts. Text you type is omitted.</p>
+        <p id="receipt-note" class="visually-hidden">Includes only selected catalog filters, report metadata, and counts. Canonical guided constraints may be included. Verbatim queries are omitted.</p>
         <p id="result-count" role="status" aria-live="polite"></p>
         <p id="active-scope"></p>
         <div id="unresolved"></div>

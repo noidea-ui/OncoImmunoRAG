@@ -48,6 +48,7 @@ def assess(
             reasons.append("ambiguous_multiple_exact_cells")
         positives.append({
             "id": ref["id"], "exact_cell_count": len(matches), "cell_hit": found is not None,
+            "scored_scope_hit": found is not None and not (set(unconfirmed) - {"analysis_time"}),
             "full_scope_hit": found is not None and not unconfirmed, "unconfirmed": unconfirmed,
             "reasons": reasons, "endpoint_assessment_hit": (
                 found is not None and found["assessment"] == ref["assessment"]
@@ -74,8 +75,10 @@ def assess(
         "protocol": "open_development_reference_windows",
         "target_count": len(positives),
         "cell_hits": sum(row["cell_hit"] for row in positives),
+        "scored_scope_hits_excluding_unreported_time": sum(row["scored_scope_hit"] for row in positives),
         "full_scope_hits": sum(row["full_scope_hit"] for row in positives),
         "positive_results": positives, "negative_results": negatives,
+        "full_scope_requires_analysis_time": True,
         "negative_sources_observed_and_rejected": sum(
             row["decisions"] == "observed_and_rejected" for row in negatives
         ),

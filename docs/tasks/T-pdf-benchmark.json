@@ -1,0 +1,15 @@
+{
+  "task": "T-pdf-benchmark",
+  "goal": "Run the frozen PDF candidate in plain and layout modes on two preapproved public FDA PDF inputs, with network-off compute and canonical predictions frozen before unblinding. Reference commitment SHA256: a0e1e2fd9b85709cfb7ec7d17d5a24f04ec057452e42821a2e51c475e5b7bb6b. This job neither loads nor scores gold.",
+  "base": "888e862128fa897ff4e9b529a47d606134a7647f",
+  "allow": [
+    ".github/workflows/agent-pdf-benchmark.yml",
+    "scripts/agent_pdf_benchmark.py",
+    "tests/fixtures/public-pdf-benchmark-inputs.json",
+    "docs/tasks/T-pdf-benchmark.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

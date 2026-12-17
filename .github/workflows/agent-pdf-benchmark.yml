@@ -1,0 +1,59 @@
+name: Frozen PDF HR benchmark
+on:
+  push:
+    branches: ['dot/pdf-hr-benchmark']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BASE_SHA: '888e862128fa897ff4e9b529a47d606134a7647f'
+      SOURCE_MANIFEST: tests/fixtures/public-pdf-benchmark-inputs.json
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Confirm reviewed scope and unchanged frozen extractor
+        run: |
+          set -euo pipefail
+          python scripts/agent_check.py docs/tasks/T-pdf-benchmark.json \
+            --base "$BASE_SHA" --order-blob 47aca57e7a074b8f73a9d783475b9fdeb388966c
+          git diff --exit-code "$BASE_SHA" -- scripts/pdf_hr_extract.py
+      - name: Install only pinned pypdf wheel and download reviewed FDA inputs
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/pdf-hr-benchmark"
+          mkdir "$work"
+          python -m venv "$work/venv"
+          printf '%s\n' 'pypdf==6.14.2 --hash=sha256:3f07891af76dc002657e04993ab9b4de81de29f9013b9761d0b7968bff12e946' > "$work/requirements.txt"
+          "$work/venv/bin/python" -m pip --isolated install \
+            --index-url https://pypi.org/simple --no-deps --only-binary=:all: \
+            --require-hashes --no-cache-dir --disable-pip-version-check \
+            --timeout 15 --retries 1 -r "$work/requirements.txt"
+          timeout --kill-after=5s 110s "$work/venv/bin/python" scripts/agent_pdf_benchmark.py \
+            download "$SOURCE_MANIFEST" "$work"
+      - name: Freeze canonical plain and layout results without network
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pdf-hr-benchmark"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 240s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            "$work/venv/bin/python" "$GITHUB_WORKSPACE/scripts/agent_pdf_benchmark.py" \
+            run "$GITHUB_WORKSPACE/$SOURCE_MANIFEST" "$work" --host-net "$host_net" \
+            --head "$GITHUB_SHA"
+      - if: always()
+        name: Remove ephemeral inputs and environment
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/pdf-hr-benchmark"

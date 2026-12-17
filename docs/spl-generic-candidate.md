@@ -82,3 +82,15 @@ without opening or extending it. Before replay, the isolated prerequisite checks
 the previously committed parser on byte-identical archives, confirms prior
 prediction digest and checks the reported row grammar and geometry. It logs only
 booleans and refuses replay if the hypothesis fails. This is not a new holdout.
+
+### Exact PFS assessor qualifier, open development only
+
+The isolated prerequisite checks the preceding commit and replay digest and
+reconstructs the row band on two identical pinned sources. The only added
+endpoint phrase is exactly “progression-free survival per bicr” after the
+existing dash and whitespace normalization, in a valid three-column heading.
+An accepted HR record preserves `assessor="BICR"` as a separate axis,
+otherwise null; the gold comparator distinguishes these schemas and concepts.
+No assessor, trial, population or direction is inferred. No unsupported rows,
+longer labels, or other assessor phrases are accepted. Only a valid exact
+band survives, subject to the same reset rules and eight-row limit.

@@ -1,0 +1,18 @@
+{
+  "task": "T-spl-pfs-assessor",
+  "base": "6dd483054410be9ae146a7ccc22fa2c7716b9f54",
+  "goal": "Prove the pinned baseline and exact PFS assessor row path before open replay of an exact BICR-qualified band only.",
+  "allow": [
+    ".github/workflows/agent-spl-heldout.yml",
+    "scripts/probe_spl_generic.py",
+    "tests/test_spl_generic.py",
+    "scripts/agent_spl_heldout.py",
+    "docs/spl-generic-candidate.md",
+    "docs/tasks/T-spl-pfs-assessor.json",
+    "scripts/agent_spl_pfs_check.py"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

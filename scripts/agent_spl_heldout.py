@@ -134,6 +134,8 @@ def validate_record(record: dict, keys: set[str]) -> None:
     if not (
         all(positive_int(record[k]) for k in coords)
         and record["endpoint"] in ("OS", "PFS", "DFS", "EFS", "RFS", "IDFS", "TTP")
+        and (record.get("assessor") is None
+             or record["assessor"] == "BICR" and record["endpoint"] == "PFS")
         and matches(SHA, record["caption_sha256"])
         and all(matches(NUMBER, record[k]) for k in ("hr", "ci_lower", "ci_upper"))
         and (record["ci_level"] is None or matches(NUMBER, record["ci_level"]))

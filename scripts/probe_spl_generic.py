@@ -237,6 +237,17 @@ def _preserves_median(label: str, live_endpoint: str | None) -> bool:
     return bool(m and m["owner"] and _endpoint(m["owner"].strip()) == live_endpoint)
 
 
+def _qualified_pfs_heading(row: list, width: int) -> bool:
+    if _label(row[0][2]) != "progression-free survival per bicr" or width != 3:
+        return False
+    if len(row) == 1 and row[0][:2] == (1, 3):
+        return True
+    if [span for _, span, _ in row] != [1, 1, 1]:
+        return False
+    tails = [_label(el) for _, _, el in row[1:]]
+    return not any(tails) or all(re.fullmatch(r"n\s*=\s*[1-9][0-9]{0,4}", t) for t in tails)
+
+
 def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
     layout = _layout(table)
     if layout is None:
@@ -257,11 +268,15 @@ def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
     found: list[dict] = []
     band = None
     label_row = None
+    assessor = None
     for idx, row in enumerate(rows, 1):
+        if _qualified_pfs_heading(row, last):
+            band, label_row, assessor = "PFS", idx, "BICR"
+            continue
         label = _label(row[0][2])
         endpoint, metric = _heading_tokens(label)
         if endpoint:
-            band, label_row = endpoint, idx
+            band, label_row, assessor = endpoint, idx, None
         if metric and idx - (label_row or -100) <= 8:
             # A row-labelled HR: one nonblank value cell covering *all* remaining columns.
             value_cells = [(j, c, s, el) for j, (c, s, el) in enumerate(row[1:], 2)
@@ -270,7 +285,7 @@ def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
                 j, c, s, el = value_cells[0]
                 if c == 2 and c + s - 1 == last and (value := _measure(visible(el))):
                     found.append(_record(heads, locator, caption, band, label_row, idx, j, c, s,
-                                         value, metric[1], None))
+                                         value, metric[1], None, assessor))
         elif endpoint and len(measures) == 1 and row[0][:2] == (1, 1):
             col, span, level = measures[0]
             entry = next(((j, el) for j, (c, s, el) in enumerate(row, 1)
@@ -295,16 +310,16 @@ def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
                   r"(?:number of )?(?:events|deaths)(?:\s*\(%\))?|"
                   r"median(?:, months)?|\(95%\s*ci\)|p[- ]value", label,
               )):
-            band, label_row = None, None
+            band, label_row, assessor = None, None, None
     return found
 
 
 def _record(heads: list, locator: dict, caption: str, endpoint: str, endpoint_row: int, row: int,
             cell: int, column: int, span: int, value: tuple[str, str, str], level: str | None,
-            bound_positions: list | None) -> dict:
+            bound_positions: list | None, assessor: str | None = None) -> dict:
     headers, contrast = _header_evidence(heads, column, span)
     return dict(
-        **locator, endpoint=endpoint, endpoint_row=endpoint_row, row=row, cell=cell,
+        **locator, endpoint=endpoint, assessor=assessor, endpoint_row=endpoint_row, row=row, cell=cell,
         column=column, colspan=span, hr=value[0], ci_lower=value[1], ci_upper=value[2],
         ci_level=level if level and 0 < Decimal(level) < 100 else None,
         bounds=bound_positions, header_evidence=headers, contrast_order=contrast,
@@ -340,6 +355,7 @@ def probe(raw: bytes, expected_set: str, expected_version: int, *,
 IDENTITY_KEYS = {"set_id", "version", "document", "effective", "xml_sha256", "zip_sha256"}
 RECORD_KEYS = {
     "table", "section", "text", "table_child", "caption_sha256", "endpoint", "endpoint_row",
+    "assessor",
     "row", "cell", "column", "colspan", "hr", "ci_lower", "ci_upper", "ci_level", "bounds",
     "header_evidence", "contrast_order", "registry", "population", "hr_direction",
 }

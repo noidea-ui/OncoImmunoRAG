@@ -54,7 +54,7 @@ class Generic(unittest.TestCase):
         self.assertEqual(r["ci_level"], "90")
         self.assertEqual(r["registry"], "NCT11111111")
         self.assertEqual([x["column"] for x in r["header_evidence"]], [2, 3])
-        for key in ("contrast_order", "population", "hr_direction", "bounds"):
+        for key in ("contrast_order", "population", "hr_direction", "bounds", "assessor"):
             self.assertIsNone(r[key])
         self.assertNotIn("Blue group", str(result))
 
@@ -183,6 +183,40 @@ class Generic(unittest.TestCase):
         self.assertEqual(evidence(extract(t))["endpoint"], "EFS")
         self.assertEqual(extract(t.replace("Event-Free Survival", "Other"))["records"], [])
         self.assertEqual(extract(t.replace(row, row * 8))["records"], [])
+
+    def test_exact_qualified_pfs_band_geometry(self):
+        heading = "Progression-Free Survival per BICR"
+        qualified = TABLE.replace("Event-Free Survival", heading)
+        for text in (qualified, qualified.replace("Progression-Free", "Progression‑Free"),
+                     qualified.replace("<th>" + heading + "</th><td>r</td><td>z</td>",
+                                       '<th colspan="3">' + heading + '</th>'),
+                     qualified.replace("<td>r</td><td>z</td>", "<td/><td/>")):
+            if text == qualified or "Progression‑Free" in text:
+                text = text.replace("<td>r</td><td>z</td>", "<td>N=14</td><td>N=12</td>")
+            result = extract(text)
+            r = evidence(result)
+            self.assertEqual((r["endpoint"], r["assessor"]), ("PFS", "BICR"))
+            self.assertEqual(g.match_gold(result, result["identity"], {**r, "assessor": None}),
+                             "reject_record")
+        for suffix in (" investigator assessed", " per protocol", " subgroup", " (BICR)"):
+            self.assertEqual(extract(qualified.replace(heading, heading + suffix))["records"], [])
+        self.assertEqual(extract(qualified.replace(" per BICR", " (per BICR)"))["records"], [])
+        self.assertEqual(extract(qualified)["records"], [])  # Two arbitrary leading data cells.
+
+    def test_qualified_assessor_never_leaks(self):
+        heading = "Progression-Free Survival per BICR"
+        band = '<tr><th colspan="3">' + heading + '</th></tr>'
+        t = TABLE.replace('<tr><th>Event-Free Survival</th><td>r</td><td>z</td></tr>', band)
+        for barrier in (
+            '<tr><td>Other population</td><td/><td/></tr>',
+            '<tr><td>Median Overall Survival, months (95% CI)</td><td/><td/></tr>',
+            '<tr><td>Median, months</td><td/><td/></tr>' * 8,
+        ):
+            self.assertEqual(extract(t.replace(band, band + barrier))["records"], [])
+        for ordinary, code in (("Progression-Free Survival", "PFS"), ("Overall Survival", "OS")):
+            r = evidence(extract(t.replace(band, band + band.replace(heading, ordinary))))
+            self.assertEqual((r["endpoint"], r["assessor"]), (code, None))
+        self.assertEqual(extract(t.replace(band, ""))["records"], [])
 
     def test_source_types_pins_and_forbidden_xml(self):
         raw = zip_document(document())

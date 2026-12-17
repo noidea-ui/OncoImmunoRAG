@@ -3,7 +3,8 @@
 import unittest
 
 from scripts.pdf_hr_table_extract import (
-    Cell, caption_number, endpoint, find_trial, parse_table, values,
+    Cell, caption_number, caption_window, endpoint, find_trial, parse_table, values,
+    word_window_scan,
 )
 
 
@@ -228,6 +229,66 @@ class TableExtractorTests(unittest.TestCase):
         self.assertIsNone(endpoint("Overall survival improved"))
         self.assertIsNone(endpoint("OS2025"))
         self.assertEqual(endpoint("EFS¹,²"), "efs")
+
+    def test_word_window_rejects_straddling_words_and_stops_before_figure(self):
+        lines = [
+            {"text": " Table 9. Trial results", "top": 4, "bottom": 10},
+            {"text": "Overall Survival", "top": 15, "bottom": 20},
+            {"text": "Figure 2. Later analysis", "top": 50, "bottom": 58},
+        ]
+        window = caption_window(lines, 0, (0, 0, 320, 100))
+        self.assertEqual(window, (0, 10, 320, 50))
+
+        def word(text, left, right, y, bottom=None):
+            return {"text": text, "x0": left, "x1": right,
+                    "top": y, "bottom": y + 5 if bottom is None else bottom}
+
+        words = [
+            word("caption", 12, 49, 8, 11),
+            word("Overall", 10, 45, 15), word("Survival", 47, 76, 15),
+            word("Hazard", 10, 44, 27), word("ratio", 47, 68, 27),
+            word("0.68", 170, 192, 27), word("(0.50,", 197, 224, 27), word("0.90)", 227, 256, 27),
+            word("beyond", 12, 46, 48, 51),
+        ]
+        counters, obs = word_window_scan(words, window, [(0, 10, 100, 25)])
+        self.assertEqual((counters["word_count"], counters["row_count"]), (7, 2))
+        self.assertEqual(counters["endpoint_inside_cells"], 1)
+        self.assertEqual(counters["hr_outside_cells"], 1)
+        self.assertEqual(counters["same_line_hr_ci"], 1)
+        self.assertEqual(obs, [{"hr": "0.68", "ci_low": "0.50", "ci_high": "0.90",
+                                "has_preceding_explicit_band": True}])
+        self.assertFalse(counters["two_bands_confirmed"])
+        self.assertEqual(word_window_scan(words, None, [])[0]["scan_status"], "invalid_boundary")
+
+    def test_word_bands_require_repeated_disjoint_count_alignment(self):
+        def word(text, left, right, y):
+            return {"text": text, "x0": left, "x1": right, "top": y, "bottom": y + 5}
+
+        words = [
+            word("Compound Alpha", 110, 179, 10), word("Compound Beta", 220, 279, 10),
+            word("OS", 10, 27, 21), word("N=22", 122, 150, 21), word("N=20", 235, 260, 21),
+            word("PFS", 10, 30, 42), word("N=22", 123, 151, 42), word("N=20", 235, 260, 42),
+        ]
+        bounds = (0, 0, 320, 100)
+        self.assertTrue(word_window_scan(words, bounds, [])[0]["two_bands_confirmed"])
+        self.assertFalse(word_window_scan(words[:5], bounds, [])[0]["two_bands_confirmed"])
+        shifted = [*words[:-1], word("N=20", 242, 267, 42)]
+        self.assertFalse(word_window_scan(shifted, bounds, [])[0]["two_bands_confirmed"])
+
+    def test_word_observation_without_explicit_band_or_same_line_is_withheld(self):
+        def word(text, left, right, y):
+            return {"text": text, "x0": left, "x1": right, "top": y, "bottom": y + 5}
+
+        words = [word("HR", 10, 32, 27), word("0.68 (0.50, 0.90)", 170, 223, 27)]
+        bounds = (0, 0, 320, 100)
+        stage, observations = word_window_scan(words, bounds, [])
+        self.assertEqual(stage["same_line_hr_ci"], 1)
+        self.assertEqual(observations, [])
+        split = [word("OS", 10, 34, 15), word("HR", 10, 32, 27),
+                 word("0.68 (0.50, 0.90)", 170, 223, 36)]
+        stage, observations = word_window_scan(split, bounds, [])
+        self.assertEqual(stage["same_line_hr_ci"], 0)
+        self.assertEqual(observations, [])
 
     def test_strict_value_syntax(self):
         self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))

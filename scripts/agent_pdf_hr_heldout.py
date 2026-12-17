@@ -113,6 +113,43 @@ def geometry_stage(row: dict, source_id: str, page: int) -> dict[str, Any]:
     return out
 
 
+WORD_STAGE_COUNTERS = (
+    "word_count", "row_count", "endpoint_inside_cells", "endpoint_outside_cells",
+    "hr_inside_cells", "hr_outside_cells", "same_line_hr_ci", "observations_emitted",
+)
+WORD_STAGE_STATUSES = {
+    "scanned", "invalid_boundary", "page_word_limit", "window_word_limit", "window_row_limit",
+    "observation_limit",
+}
+
+
+def word_diagnostic(row: dict, source_id: str, page: int) -> dict[str, Any]:
+    source = {"document", "page", "table"}
+    if (row["document"] != source_id or row["page"] != page
+            or re.fullmatch(r"[0-9]{1,4}[A-Za-z]?", row["table"]) is None):
+        raise BenchmarkError("invalid word diagnostic source")
+    base = {"source_id": source_id, "page": page, "table": row["table"]}
+    if row.get("unassigned_observation") is True:
+        scalar = ("hr", "ci_low", "ci_high")
+        if (set(row) != source | {*scalar, "unassigned_observation", "has_preceding_explicit_band"}
+                or row["has_preceding_explicit_band"] is not True
+                or any(type(row[k]) is not str
+                       or re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,8})?", row[k]) is None
+                       for k in scalar)):
+            raise BenchmarkError("invalid unassigned observation schema")
+        return {"kind": "unassigned_hr_observation", **base,
+                "assignment": "none", "geometry_candidate": False,
+                "has_preceding_explicit_band": True, **{k: row[k] for k in scalar}}
+    if (set(row) != source | set(WORD_STAGE_COUNTERS) | {"scan_status", "two_bands_confirmed"}
+            or row["scan_status"] not in WORD_STAGE_STATUSES
+            or type(row["two_bands_confirmed"]) is not bool
+            or any(type(row[k]) is not int or not 0 <= row[k] <= 5000 for k in WORD_STAGE_COUNTERS)):
+        raise BenchmarkError("invalid word scan stage schema")
+    return {"kind": "word_geometry_stage", **base, "scan_status": row["scan_status"],
+            "two_bands_confirmed": row["two_bands_confirmed"],
+            **{k: row[k] for k in WORD_STAGE_COUNTERS}}
+
+
 def geometry(path: Path, source_id: str) -> list[dict[str, Any]]:
     import pdfplumber
     from pdf_hr_table_extract import page_tables
@@ -131,9 +168,14 @@ def geometry(path: Path, source_id: str) -> list[dict[str, Any]]:
                 text_pages += 1
             near = pages[max(0, idx - 2):idx]
             found, diag = page_tables(page, near, source_id)
-            tables += sum("table" in item for item in diag)
-            stages.extend(geometry_stage(item, source_id, idx + 1) for item in diag
-                          if "table" in item or item["caption_count"] or item["grid_count"])
+            for item in diag:
+                if "scan_status" in item or "unassigned_observation" in item:
+                    stages.append(word_diagnostic(item, source_id, idx + 1))
+                elif "grid_cells" in item:
+                    tables += 1
+                    stages.append(geometry_stage(item, source_id, idx + 1))
+                elif item["caption_count"] or item["grid_count"]:
+                    stages.append(geometry_stage(item, source_id, idx + 1))
             if len(stages) > 2 * MAX_CANDIDATES:
                 raise BenchmarkError("geometry stage count exceeded; no sample or truncation")
             for row in found:
@@ -162,12 +204,13 @@ def evaluate(phase: str, directory: Path, inputs: dict[str, str], host_net: str,
     offline(host_net, head)
     logging.disable(logging.CRITICAL)
     rows = [{
-        "kind": "protocol", "schema": 2, "phase": "open_development", "method": phase,
+        "kind": "protocol", "schema": 3, "phase": "open_development", "method": phase,
         "extractor_commit": head if phase == "geometry" else LEGACY_EXTRACTOR,
         "workflow_commit": head, "reference_commitment_sha256": REFERENCE_COMMITMENT,
         "prior_blind_run": 50016069264, "network": "isolated",
         "geometry_ci_level_emitted": phase == "geometry", "selection": "every_physical_page",
         "source_ids": sorted(inputs),
+        "word_observations_are_candidates": False,
         "dependency": "pdfplumber==0.11.9" if phase == "geometry" else "pypdf==6.14.2",
     }]
     for source_id in sorted(inputs):

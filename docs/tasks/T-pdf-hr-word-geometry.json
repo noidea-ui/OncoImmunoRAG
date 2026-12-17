@@ -1,0 +1,17 @@
+{
+  "task": "T-pdf-hr-word-geometry",
+  "goal": "Diagnose missing ruled-grid label geometry with a fixed caption-bounded pass over original word boxes, preserving the existing candidate list and all attribution boundaries.",
+  "base": "7d66fc5e98b84b0107264b730871d1eed9562585",
+  "allow": [
+    "scripts/pdf_hr_table_extract.py",
+    "tests/test_agent_pdf_hr_table_extract.py",
+    "scripts/agent_pdf_hr_heldout.py",
+    ".github/workflows/agent-pdf-hr-heldout.yml",
+    "docs/pdf-hr-table-development.md",
+    "docs/tasks/T-pdf-hr-word-geometry.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

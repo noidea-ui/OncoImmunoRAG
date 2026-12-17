@@ -1,7 +1,7 @@
-name: PDF HR split-header open development
+name: PDF HR bounded word-geometry diagnostic
 on:
   push:
-    branches: ['dot/pdf-hr-split-header']
+    branches: ['dot/pdf-hr-word-geometry']
 
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      BASE_SHA: 'ebdb70751003fc33922aaf819a4618424d1285d7'
+      BASE_SHA: '7d66fc5e98b84b0107264b730871d1eed9562585'
       SOURCE_MANIFEST: tests/fixtures/public-pdf-hr-heldout-inputs.json
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -24,8 +24,8 @@ jobs:
       - name: Confirm reviewed scope, frozen legacy and geometry tests
         run: |
           set -euo pipefail
-          python scripts/agent_check.py docs/tasks/T-pdf-hr-split-header.json \
-            --base "$BASE_SHA" --order-blob 4a1cc25bc6a0ee790c977ff376b803df487b9a39
+          python scripts/agent_check.py docs/tasks/T-pdf-hr-word-geometry.json \
+            --base "$BASE_SHA" --order-blob d9065248fe795286292418cc81608942a0771c65
           git diff --exit-code "$BASE_SHA" -- scripts/pdf_hr_extract.py
           PYTHONPATH=src:tests python - <<'PY'
           import unittest

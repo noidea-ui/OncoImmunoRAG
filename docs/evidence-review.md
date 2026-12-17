@@ -11,9 +11,10 @@ Publisher links open only on deliberate clicks.
 Open `demo/evidence-review/index.html` in a browser with JavaScript enabled.
 No installation, credentials, or data download are required. Run
 `node --test tests/test_evidence_review.mjs` to check the search and receipt
-logic. The branch server-side workflow also attempts a headless offline UI smoke
-on preinstalled Chrome without installing software. Its logs distinguish tested
-browser interactions from untested visual/usability review.
+logic. The optional branch workflow job attempts a render-only offline DOM check with
+preinstalled Chrome, without installing software. Its logs distinguish whether
+initial rendering passed, failed, or was skipped. Browser interactions,
+visual review, and usability have not been verified by this check.
 
 1. In **Synthetic walkthrough**, start with two reports in the same NCT. Compare
    the primary and follow-up anchors; they represent one trial, not independent

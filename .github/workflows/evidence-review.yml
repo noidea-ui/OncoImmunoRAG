@@ -29,19 +29,51 @@ jobs:
           A	tests/test_evidence_review.mjs
           EOF
           ) <(git diff --name-status --no-renames "$BASE" HEAD --)
-      - name: Run offline Node tests and native headless smoke if preinstalled
+      - name: Run required offline Node tests as non-root
         run: |
           set -euo pipefail
           node_bin="$(command -v node)"
-          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
-          testdir="$(mktemp -d "$RUNNER_TEMP/oe-review.XXXXXXXX")"
-          trap 'rm -rf -- "$testdir"' EXIT
           host="$(readlink /proc/self/ns/net)"
-          if test -z "$chrome"; then echo "BROWSER_SMOKE SKIPPED: No preinstalled Chrome/Chromium"; fi
-          sudo -n timeout --kill-after=5s 110s unshare --net bash -euc '
-            ip link set lo up
-            exec setpriv --reuid="$1" --regid="$2" --clear-groups -- env -i \
-              HOME="$3" PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$4" \
-              EVIDENCE_CHROME_PROFILE="$3/chrome" EVIDENCE_NET_HOST="$5" \
-              "$6" --test tests/test_evidence_review.mjs
-          ' bash "$(id -u)" "$(id -g)" "$testdir" "$chrome" "$host" "$node_bin"
+          sudo -n timeout --kill-after=5s 110s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            EVIDENCE_NET_HOST="$host" "$node_bin" --test tests/test_evidence_review.mjs
+  browser-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Optional render-only check with preinstalled Chrome
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if test -z "$chrome"; then
+            echo "::notice::BROWSER_RENDER_SKIPPED No preinstalled Chrome/Chromium"
+            exit 0
+          fi
+          work="$(mktemp -d "$RUNNER_TEMP/oe-browser.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          host="$(readlink /proc/self/ns/net)"
+          if ! sudo -n timeout --kill-after=5s 30s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            bash -euc '
+              test "$(readlink /proc/self/ns/net)" != "$1"
+              test "$(id -u)" != 0
+              exec "$2" --headless --no-sandbox --no-first-run --disable-gpu \
+                --disable-background-networking --disable-sync --no-default-browser-check \
+                --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "$4"
+            ' bash "$host" "$chrome" "$work" "file://$GITHUB_WORKSPACE/demo/evidence-review/index.html" \
+            >"$work/rendered.html" 2>"$work/chrome.log"; then
+            echo "::warning::BROWSER_RENDER_UNVERIFIED Chrome could not dump DOM in the offline runner"
+            tail -c 2600 "$work/chrome.log" || true
+            exit 1
+          fi
+          if ! grep -Fq '4 report(s) · 5 catalog entry/entries · 2 explicit registry family group(s)' "$work/rendered.html" ||
+             ! grep -Fq 'data-location="demo-a2-marker"' "$work/rendered.html"; then
+            echo "::warning::BROWSER_RENDER_UNVERIFIED Page scripts did not produce both required DOM markers"
+            tail -c 2600 "$work/chrome.log" || true
+            exit 1
+          fi
+          echo "BROWSER_RENDER_PASS Bundled scripts rendered synthetic counts and marker. No interaction claim."

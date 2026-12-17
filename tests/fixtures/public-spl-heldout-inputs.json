@@ -1,0 +1,17 @@
+{
+  "gold_commitment": "f101cf3c0686f8a66f5650ad5ab0106c2af3c8e5c6e295607b060bdbfef9f0fd",
+  "sources": [
+    {
+      "id": "X1",
+      "set_id": "57a597d2-03f0-472e-b148-016d7169169d",
+      "version": 20,
+      "archive_id": 970201
+    },
+    {
+      "id": "X2",
+      "set_id": "4347ae1f-d397-4f18-8b70-03897e1c054a",
+      "version": 24,
+      "archive_id": 982073
+    }
+  ]
+}

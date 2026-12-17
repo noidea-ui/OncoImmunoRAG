@@ -1,0 +1,15 @@
+{
+  "task": "T-spl-heldout",
+  "goal": "Run the frozen, source-neutral extractor once on the two reviewed archived SPL inputs. No extraction tuning, source text, gold reveal, or production changes.",
+  "allow": [
+    ".github/workflows/agent-spl-heldout.yml",
+    "scripts/agent_spl_heldout.py",
+    "tests/fixtures/public-spl-heldout-inputs.json",
+    "docs/tasks/T-spl-heldout.json"
+  ],
+  "base": "f6a26eb14997a74c3ccfa18ca7e528c5484a21a8",
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

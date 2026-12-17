@@ -1,0 +1,42 @@
+name: URO-H1 metadata-only preflight
+on:
+  push:
+    branches: ['dot/evidence-review-source-preflight']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PIN: 'e2b2ed3debc44f6d48d0aa35833b42da81bf8893'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require exact single-commit delta from reviewed parent
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$PIN"
+          diff -u <(cat <<'EOF'
+          A .github/workflows/uro-h1-source-preflight.yml
+          A docs/uro-h1-source-preflight.md
+          A experiments/uro_h1_source_preflight.py
+          A tests/test_uro_h1_source_preflight.py
+          EOF
+          ) <(git diff --name-status --no-renames "$PIN" HEAD -- | tr '\t' ' ')
+      - name: Run offline tests as non-root with network namespace isolated
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            URO_TEST_HOST_NET="$host" python3 -B tests/test_uro_h1_source_preflight.py
+      - name: One guarded live metadata-only run (maximum five direct HTTPS requests)
+        if: github.event.before == 'e2b2ed3debc44f6d48d0aa35833b42da81bf8893' && github.run_attempt == 1
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          timeout --kill-after=5s 65s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            python3 -B experiments/uro_h1_source_preflight.py --live

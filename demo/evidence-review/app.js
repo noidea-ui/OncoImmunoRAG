@@ -12,16 +12,35 @@
   const text = (value) => typeof value === "string" ? value.trim() : "";
   const norm = (value) => text(value).normalize("NFKC").toLowerCase();
   const validNct = (value) => typeof value === "string" && /^NCT[0-9]{8}$/.test(value);
-  function sourceURL(row) {
-    if (!row.url || !row.doi || !row.locator) return null;
-    try {
-      const url = new URL(row.url);
-      if (url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash) return null;
-      if (url.hostname === "ascopubs.org" && url.pathname === "/doi/" + row.doi) return url.href;
-      if (url.hostname === "www.sciencedirect.com" && /^\/science\/article\/pii\/[A-Z0-9]+$/.test(url.pathname)) return url.href;
-    } catch { /* Do not expose malformed links. */ }
-    return null;
+  // Only bibliographic destinations independently identified for this dataset.
+  // Never synthesize a fragment from a manuscript's figure number or panel letter.
+  const PAPERS = Object.freeze({
+    "ev302-esmo-open-2025": ["NCT04223856", "10.1016/j.esmoop.2025.105544", "https://www.sciencedirect.com/science/article/pii/S2059702925014139"],
+    "cm274-jco-expanded": ["NCT02632409", "10.1200/JCO.24.00340", "https://ascopubs.org/doi/10.1200/JCO.24.00340"],
+    "cm274-ann-oncol-update": ["NCT02632409", "10.1016/j.annonc.2025.09.139", "https://www.sciencedirect.com/science/article/pii/S0923753425049300"],
+  });
+  const LOCATIONS = Object.freeze({
+    "ev302-f3a": ["ev302-esmo-open-2025","Figure 3A","With liver metastases","Progression-free survival (BICR)"],
+    "ev302-f3b": ["ev302-esmo-open-2025","Figure 3B","With liver metastases","Overall survival"],
+    "ev302-f3c": ["ev302-esmo-open-2025","Figure 3C","Without liver metastases","Progression-free survival (BICR)"],
+    "ev302-f3d": ["ev302-esmo-open-2025","Figure 3D","Without liver metastases","Overall survival"],
+    "cm274-jco-1b": ["cm274-jco-expanded","Figure 1B","Intention-to-treat","Overall survival (interim)"],
+    "cm274-jco-2b": ["cm274-jco-expanded","Figure 2B","Tumor PD-L1 ≥1%","Overall survival (interim)"],
+    "cm274-ann-2a-itt": ["cm274-ann-oncol-update","Figure 2A · ITT","Intention-to-treat","Overall survival (interim)"],
+    "cm274-ann-2a-pdl1": ["cm274-ann-oncol-update","Figure 2A · PD-L1 ≥1%","Tumor PD-L1 ≥1%","Overall survival (interim)"],
+  });
+  function navigation(row) {
+    if (!row || !own(PAPERS, row.id) || !own(LOCATIONS, row.key)) return null;
+    const [nct, doi, article] = PAPERS[row.id];
+    const [report, locator, population, endpoint] = LOCATIONS[row.key];
+    if (row.id !== report || row.nct !== nct || row.doi !== doi || row.url !== article ||
+        row.locator !== locator || row.population !== population || row.endpoint !== endpoint) return null;
+    const figure = /^(Figure [0-9]+)/.exec(locator)[1];
+    return {href:article, destination:"article", figure, locator, nativeFigureVerified:false,
+      label:"Open article", hint:"Article-level link. Find " + figure + " in the paper, then check " +
+        locator + " (" + population + "; " + endpoint + "). No verified direct figure or panel link."};
   }
+  function sourceURL(row) { return navigation(row)?.href ?? null; }
 
   function options(rows) {
     return Object.fromEntries(Object.keys(FIELDS).map(
@@ -161,6 +180,7 @@
         version: row.version, analysis_cutoff: row.cutoff, population: row.population, comparator: row.comparator,
         endpoint: row.endpoint, source_location: row.locator, identity_status: row.identity,
         doi: sourceURL(row) ? row.doi : null,
+        destination_level: navigation(row)?.destination ?? null, native_figure_link_verified: false,
         scope_match: Object.keys(filters).map(k => ({field: k, status: row[k] === filters[k] ? "match" : "unresolved"})),
       };
     }
@@ -217,12 +237,12 @@
     }
 
     function source(container, row) {
-      const href = sourceURL(row);
-      if (href && mode === "public") {
-        const link = el("a", "Open publisher source ↗", "source-link");
-        link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer";
-        link.setAttribute("aria-label", "Open publisher source in a new tab: " + row.title);
-        container.append(link);
+      const target = navigation(row);
+      if (target && mode === "public") {
+        const link = el("a", target.label + " ↗", "source-link");
+        link.href = target.href; link.target = "_blank"; link.rel = "noopener noreferrer";
+        link.setAttribute("aria-label", "Open article in a new tab, not a figure link: " + row.title);
+        container.append(link, el("p", target.hint, "muted"));
       } else {
         container.append(el("p", mode === "synthetic" ? "Synthetic entry. No publisher source." : "Publisher location not verified.", "muted"));
       }
@@ -392,7 +412,7 @@
     setMode(mode);
   }
 
-  const api = {FIELDS, guidedPlan, options, review, contrast, makeReceipt, sourceURL};
+  const api = {FIELDS, guidedPlan, options, review, contrast, makeReceipt, sourceURL, navigation};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root.document && root.EvidenceCatalog) mount(root.document, root.EvidenceCatalog);
 })(globalThis);

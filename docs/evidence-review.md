@@ -11,10 +11,9 @@ Publisher links open only on deliberate clicks.
 Open `demo/evidence-review/index.html` in a browser with JavaScript enabled.
 No installation, credentials, or data download are required. Run
 `node --test tests/test_evidence_review.mjs` to check the search and receipt
-logic. The optional branch workflow job attempts a render-only offline DOM check with
-preinstalled Chrome, without installing software. Its logs distinguish whether
-initial rendering passed, failed, or was skipped. Browser interactions,
-visual review, and usability have not been verified by this check.
+logic. The integration branch requires a scripted offline Chrome check for
+mixed-language form submission and article/figure/panel labeling. It does not
+open publisher pages or measure visual quality or usability.
 
 1. In **Synthetic walkthrough**, start with two reports in the same NCT. Compare
    the primary and follow-up anchors; they represent one trial, not independent
@@ -64,3 +63,26 @@ In **Public reference metadata**, enter `EV-302 有肝转移 OS` in Guided query
 This is a finite bilingual vocabulary, **not free-text question answering, semantic retrieval, or proof of clinical correctness**. OS includes labeled interim OS, PFS includes explicitly labeled BICR PFS, and the original row keeps the exact label. Use interim OS for that narrower scope. Unknown wording, inconsistent tokens, and unsupported negation block results and export. Use `cutoff:YYYY-MM-DD` or `数据截止:YYYY-MM-DD`; publication dates, dates without a cutoff label, and follow-up years do not become analysis cutoffs. An empty set means only that the bundled metadata does not satisfy all constraints.
 
 Receipt v2 adds canonical guided IDs and an explicitly requested date only if listed in the active catalog, not verbatim input or unmatched dates. These are isolated functional regression cases, not a held-out evaluation or clinician test.
+
+## Source navigation and what the link verifies
+
+Public cards distinguish the **destination** (the paper) from the **location to
+check** (a figure and panel label). A URL opens only when the bundled report,
+NCT, DOI, exact article URL, entry key, population, endpoint and location match
+the curated navigation registry. A mismatch emits no link. Receipts record the
+destination level; an article entry must never count as a verified figure jump.
+
+For [EV-302](https://www.sciencedirect.com/science/article/pii/S2059702925014139),
+the authors' Results and Figure 3 identify PFS/OS and the strata with/without
+liver metastases. The same figure is indexed in
+[PubMed](https://pubmed.ncbi.nlm.nih.gov/40795788/). The four catalog rows are
+individual panel labels in **one** figure. For example, the OS location for
+patients with liver metastases is Figure 3B, not 3D. A textual figure reference
+in the publisher view confirmed the panel labels, but did not expose a
+verified reader destination fragment. The live publisher page was not
+accessible to the test browser. Thus this build deliberately emits **zero
+direct figure or panel links**. Open the article and use the explicit locator.
+For any future deep link, record the exact original href and target identity,
+verify that it lands at the displayed figure in the reader, and distinguish a
+whole-figure landing from a panel landing. No remote images or article text are
+bundled. Offline tests check routing and labels, not third-party availability.

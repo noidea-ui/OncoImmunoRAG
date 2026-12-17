@@ -1,7 +1,7 @@
-name: Evidence review guided query offline checks
+name: Integrated evidence review offline checks
 on:
   push:
-    branches: ['dot/evidence-review-guided-query']
+    branches: ['dot/evidence-review-integrated']
 permissions:
   contents: read
 jobs:
@@ -9,22 +9,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: '9ff73d87d89ef716a7424c8d1e3a973e2420a03f'
+      PARENT: 'fe9475de1d0c397eae5c8f4e93750a6b2589e727'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only guided prototype and test changes
+      - name: Require only integrated prototype and test changes
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
           M	demo/evidence-review/app.js
-          M	demo/evidence-review/index.html
           M	docs/evidence-review.md
-          A	tests/evidence_review_guided_dom.js
+          M	tests/evidence_review_guided_dom.js
           M	tests/test_evidence_review.mjs
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
@@ -56,4 +55,4 @@ jobs:
                 --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "file://$3/index.html"
             ' bash "$host" "$chrome" "$work" > "$work/dom.html" 2> "$work/chrome.log"
           grep -Fq 'data-guided-ci="passed"' "$work/dom.html"
-          echo "GUIDED_BROWSER_PASS: catalog switch, ambiguity resolution, polarity, endpoints, date scope, unsupported wording."
+          echo "INTEGRATED_BROWSER_PASS: guided query plus honest article/source-panel navigation, no external requests."

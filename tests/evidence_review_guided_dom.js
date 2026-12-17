@@ -30,6 +30,24 @@
     submit("EV-302 2025"); check(!locs() && id("export").disabled,"publication not cutoff");
     submit("EV-302 OS cutoff:2023-08-08"); check(locs()==="ev302-f3b,ev302-f3d","explicit cutoff");
     submit("EV-302 not OS"); check(!locs() && id("export").disabled,"unknown terms");
+    check(!id("related-reports"),"unknown words have no bibliography");
+    submit("EV-302 肝转移 OS");
+    check(!id("related-reports"),"bare ambiguous scope has no bibliography");
+    submit("CheckMate 274 OS PFS");
+    check(!id("related-reports"),"conflicting scope has no bibliography");
+    submit("CheckMate 274 PFS");
+    const related=id("related-reports");
+    check(!locs() && id("result-count").textContent.startsWith("0 report(s) · 0 catalog entry"),"exact results remain zero");
+    check(related?.textContent.includes("相关论文，当前条件下未核实证据") &&
+      related.textContent.includes("Endpoint has no verified match"),"separate bibliography and explicit reason");
+    check(related.querySelectorAll("li").length===2 &&
+      [...related.querySelectorAll("a")].every(a=>a.protocol==="https:" && !a.hash && a.rel.includes("noreferrer")),
+      "deduplicated and article-only");
+    check(!related.querySelector("[data-location], input"),"no exact result or comparison controls in bibliography");
+    submit("CheckMate 274 OS cutoff:2023-08-08");
+    check(id("related-reports")?.textContent.includes("Analysis cutoff is not recorded"),"unrecorded cutoff explained");
+    submit("CheckMate 274 OS");
+    check(locs() && !id("related-reports"),"fallback clears after exact matches return");
     d.documentElement.dataset.guidedCi="passed";
   } catch(e) { d.documentElement.dataset.guidedCi="failed"; console.error(e); }
 })();

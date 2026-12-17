@@ -1,7 +1,7 @@
-name: Integrated evidence review offline checks
+name: Exact vs related evidence review offline checks
 on:
   push:
-    branches: ['dot/evidence-review-integrated']
+    branches: ['dot/evidence-review-related-only']
 permissions:
   contents: read
 jobs:
@@ -9,13 +9,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: 'fe9475de1d0c397eae5c8f4e93750a6b2589e727'
+      PARENT: 'e629b402e7658a857624c7eaa4ab4f7931a2c94e'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only integrated prototype and test changes
+      - name: Require only fallback prototype and test changes
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$PARENT" HEAD
@@ -55,4 +55,4 @@ jobs:
                 --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "file://$3/index.html"
             ' bash "$host" "$chrome" "$work" > "$work/dom.html" 2> "$work/chrome.log"
           grep -Fq 'data-guided-ci="passed"' "$work/dom.html"
-          echo "INTEGRATED_BROWSER_PASS: guided query plus honest article/source-panel navigation, no external requests."
+          echo "RELATED_BROWSER_PASS: exact hits, bibliography-only, no fallback for ambiguity/conflict, zero exact results."

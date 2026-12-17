@@ -95,16 +95,51 @@
     }
     return {applied: Boolean(ids.length || cutoff), code: "ok", ids, cutoff};
   }
+  const GUIDE_VALUES = Object.freeze({
+    ev302: ["nct", ["NCT04223856"]], cm274: ["nct", ["NCT02632409"]],
+    liver_yes: ["population",["With liver metastases"]], liver_no: ["population",["Without liver metastases"]],
+    itt: ["population",["Intention-to-treat"]], interim_os: ["endpoint",["Overall survival (interim)"]],
+    os: ["endpoint",["Overall survival","Overall survival (interim)"]],
+    pfs: ["endpoint",["Progression-free survival","Progression-free survival (BICR)"]],
+  });
+  const MISSING_FIELDS = Object.freeze(["population","endpoint","cutoff"]);
   function guideMatches(row, plan) {
-    const endpoint = row.endpoint;
-    const match = {
-      ev302: row.nct === "NCT04223856", cm274: row.nct === "NCT02632409",
-      liver_yes: row.population === "With liver metastases", liver_no: row.population === "Without liver metastases",
-      itt: row.population === "Intention-to-treat", interim_os: endpoint === "Overall survival (interim)",
-      os: ["Overall survival","Overall survival (interim)"].includes(endpoint),
-      pfs: ["Progression-free survival","Progression-free survival (BICR)"].includes(endpoint),
-    };
-    return plan.ids.every(id => match[id] === true) && (!plan.cutoff || row.cutoff === plan.cutoff);
+    return plan.ids.every(id => {
+      const [field, values] = GUIDE_VALUES[id];
+      return values.includes(row[field]);
+    }) && (!plan.cutoff || row.cutoff === plan.cutoff);
+  }
+
+  function conflictingScope(plan, filters) {
+    return Boolean(plan.cutoff && filters.cutoff && plan.cutoff !== filters.cutoff)
+      || plan.ids.some(id => {
+        const [field,values]=GUIDE_VALUES[id];
+        return own(filters,field) && !values.includes(filters[field]);
+      });
+  }
+  function relatedReports(rows, guide, filters) {
+    const trial = guide.ids.find(id => GUIDE_VALUES[id][0] === "nct");
+    if (!trial) return null;
+    const requested = MISSING_FIELDS.map(field => {
+      const id = guide.ids.find(i => GUIDE_VALUES[i][0] === field);
+      const values = filters[field] ? [filters[field]] : id ? GUIDE_VALUES[id][1]
+        : field === "cutoff" && guide.cutoff ? [guide.cutoff] : null;
+      return [field, values];
+    }).filter(([,values]) => values);
+    if (!requested.length) return null;
+    const [nct] = GUIDE_VALUES[trial][1];
+    const otherFilters = Object.entries(filters).filter(([field]) => !MISSING_FIELDS.includes(field));
+    const trialRows = rows.filter(row => row.nct === nct
+      && otherFilters.every(([field,value]) => row[field] === value)
+      && navigation(row));
+    if (!trialRows.length) return null;
+    const reports = new Map();
+    for (const row of trialRows) {
+      reports.set(row.id, {id:row.id, title:row.title, version:row.version, doi:row.doi, href:navigation(row).href});
+    }
+    const missing = requested.filter(([field,values]) => !trialRows.some(row => values.includes(row[field])))
+      .map(([field]) => ({field, unrecorded:trialRows.every(row => !text(row[field]))}));
+    return {nct, missing, reports:[...reports.values()]};
   }
 
   function review(catalog, mode, rawScope = {}, keyword = "", guided = "") {
@@ -121,7 +156,9 @@
       filters[key] = entered;
     }
     const query = norm(keyword).slice(0, 80);
-    const guide = guidedPlan(guided, filters.population);
+    const parsedGuide = guidedPlan(guided, filters.population);
+    const guide = parsedGuide.code === "ok" && conflictingScope(parsedGuide,filters)
+      ? {applied:true,code:"conflict",ids:[],cutoff:null} : parsedGuide;
     let guidedExcluded = 0;
     let unknownExcluded = 0;
     let mismatchedExcluded = 0;
@@ -146,13 +183,15 @@
       if (!families.has(key)) families.set(key, []);
       families.get(key).push(item);
     }
+    const related = mode === "public" && !invalid && guide.code === "ok" && !query && !matches.length
+      ? relatedReports(rows,guide,filters) : null;
     const docs = items => new Set(items.map(x => x.row.id)).size;
     return {
       mode, filters, guide, guidedExcluded, keywordApplied: Boolean(query), invalid, unknownExcluded, mismatchedExcluded,
       reports: docs(matches), locations: matches.length,
       groups: [...families].map(([nct, entries]) => ({nct, entries, reports: docs(entries),
         aliases: [...new Set(entries.map(i => i.row.alias).filter(Boolean))]})),
-      unbound, unboundReports: docs(unbound),
+      unbound, unboundReports: docs(unbound), related,
     };
   }
 
@@ -334,6 +373,32 @@
       return pane;
     }
 
+    function renderRelated(related) {
+      const pane = el("section", undefined, "group");
+      pane.id = "related-reports";
+      pane.setAttribute("aria-labelledby","related-title");
+      const heading = el("h3", "相关论文，当前条件下未核实证据");
+      heading.id = "related-title";
+      heading.lang = "zh-CN";
+      pane.append(heading, el("p", "Same registered trial (" + related.nct
+        + "). Bibliography only, not a match for the requested evidence."));
+      let reason = "The catalog does not verify this combination of filters in one source.";
+      if (related.missing.length) reason = related.missing.map(({field,unrecorded}) =>
+        FIELDS[field] + (unrecorded ? " is not recorded for these reports." : " has no verified match for the requested value.")
+      ).join(" ");
+      pane.append(el("p", reason, "muted"));
+      const list = el("ul");
+      for (const row of related.reports) {
+        const li = el("li");
+        const link = el("a", row.title);
+        link.href = row.href; link.target = "_blank"; link.rel = "noopener noreferrer";
+        li.append(link, el("p", row.version + " · DOI " + row.doi, "muted"));
+        list.append(li);
+      }
+      pane.append(list);
+      rootResults.append(pane);
+    }
+
     function run() {
       selected.clear(); renderCompare();
       const scope = Object.fromEntries(Object.keys(FIELDS).map(k => [k, byId("scope-" + k).value]));
@@ -354,7 +419,8 @@
       badge.textContent = n ? n + " active" : "";
       byId("result-count").textContent = current.reports + " report(s) · " + current.locations
         + " catalog entry/entries · " + current.groups.length + " explicit registry family group(s)"
-        + (current.unboundReports ? " · " + current.unboundReports + " unbound report(s)" : "");
+        + (current.unboundReports ? " · " + current.unboundReports + " unbound report(s)" : "")
+        + (current.related ? " · " + current.related.reports.length + " related article(s) listed separately" : "");
       const filtered = Object.entries(current.filters).map(([k, v]) => FIELDS[k] + ": " + v);
       for (const id of current.guide.ids) filtered.push(GUIDE_BY_ID.get(id).label);
       if (current.guide.cutoff) filtered.push("Analysis cutoff: " + current.guide.cutoff);
@@ -382,6 +448,7 @@
           el("p", blocked ? issues[current.guide.code] : "No automatic broadening. An empty result does not mean relevant research is unavailable."));
         rootResults.append(empty);
       }
+      if (current.related) renderRelated(current.related);
       syncCompareBoxes();
     }
 

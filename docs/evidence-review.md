@@ -86,3 +86,20 @@ For any future deep link, record the exact original href and target identity,
 verify that it lands at the displayed figure in the reader, and distinguish a
 whole-figure landing from a panel landing. No remote images or article text are
 bundled. Offline tests check routing and labels, not third-party availability.
+
+## Related bibliography when exact scope has no verified source
+
+A valid **public guided query** with an explicit trial and a population, endpoint
+or analysis cutoff may have zero exact catalog matches. If checked article
+destinations are available for the same registered trial, it can list those
+articles separately under **相关论文，当前条件下未核实证据**. For example, the
+bundled CheckMate 274 data list two reports but do not verify PFS for the query
+`CheckMate 274 PFS`; the app does not show the OS figures as PFS. For a requested
+cutoff, the app distinguishes a cutoff not recorded from a catalog cutoff with a
+different date. An empty view is not proof that the literature has no evidence.
+
+The fallback keeps the exact result count at zero, deduplicates by report,
+respects the other explicit scope fields, and never adds article-only entries
+to comparison or receipt output. Only prechecked article URLs are used; no
+figure jumps, text snippets, or retrieval requests. Unsupported, conflicting
+or ambiguous inputs, literal searches, and synthetic records do not trigger it.

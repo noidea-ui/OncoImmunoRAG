@@ -204,3 +204,38 @@ test("guided results carry honest article-only destination metadata and omit typ
   assert.equal(record.source_location,"Figure 3B");
   assert.ok(!JSON.stringify(receipt).includes("有肝转移"));
 });
+
+test("public known trial with unmatched scope exposes only separate bibliography", () => {
+  const state=q("CheckMate 274 PFS");
+  assert.equal(state.locations,0);
+  assert.equal(state.reports,0);
+  assert.deepEqual(state.groups,[]);
+  assert.equal(state.related.nct,"NCT02632409");
+  assert.deepEqual(state.related.missing,[{field:"endpoint",unrecorded:false}]);
+  assert.deepEqual(state.related.reports.map(r=>r.id),["cm274-jco-expanded","cm274-ann-oncol-update"]);
+  for (const article of state.related.reports) {
+    assert.ok(!new URL(article.href).hash && !ownLocator(article));
+  }
+  function ownLocator(article) { return Object.hasOwn(article,"locator"); }
+  const receipt=app.makeReceipt(catalog,state);
+  assert.equal(receipt.locations,0);
+  assert.deepEqual(receipt.families,[]);
+  assert.ok(!JSON.stringify(receipt).includes("cm274-jco-expanded"));
+  assert.equal(q("EV-302 有肝转移 OS").related,null);
+  assert.deepEqual(q("CheckMate 274 OS cutoff:2023-08-08").related.missing,[{field:"cutoff",unrecorded:true}]);
+  assert.deepEqual(q("EV-302 OS cutoff:2024-08-08").related.missing,[{field:"cutoff",unrecorded:false}]);
+  assert.deepEqual(q("EV-302 ITT OS").related.missing,[{field:"population",unrecorded:false}]);
+});
+
+test("related bibliography is suppressed for unbound intent, conflict, unknown words, and literal searches", () => {
+  for (const input of ["EV-302 肝转移 OS","EV-302 OS PFS","CheckMate 274 unknown PFS","PFS","EV-302"])
+    assert.equal(q(input).related,null,input);
+  const conflict=q("CheckMate 274 PFS",{endpoint:"Overall survival"});
+  assert.equal(conflict.guide.code,"conflict");
+  assert.equal(conflict.related,null);
+  assert.equal(q("CheckMate 274 PFS",{setting:"First-line"}).related,null);
+  assert.equal(app.review(catalog,"public",{},"nonsense","CheckMate 274 PFS").related,null);
+  assert.equal(app.review(catalog,"synthetic",{},"","CheckMate 274 PFS").related,null);
+  const tampered={...catalog,public:catalog.public.map(r=>({...r,url:r.url+"#untrusted"}))};
+  assert.equal(app.review(tampered,"public",{},"","CheckMate 274 PFS").related,null);
+});

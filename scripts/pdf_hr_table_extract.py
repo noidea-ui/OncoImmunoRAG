@@ -31,6 +31,15 @@ COMPARE = re.compile(
     r"(?:hazard\s+ratio|\bHR\b)\s*\(\s*([A-Za-z][A-Za-z0-9 +.-]{0,40}?)\s+"
     r"compared\s+(?:to|with)\s+([A-Za-z][A-Za-z0-9 +.-]{0,40}?)\s*\)", re.I
 )
+ENDPOINT_BANDS = {
+    "os": re.compile(r"^(?:Overall Survival|OS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I),
+    "pfs": re.compile(
+        r"^(?:Progression[- ]free Survival|PFS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I
+    ),
+    "dfs": re.compile(
+        r"^(?:Disease[- ]free Survival|DFS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I
+    ),
+}
 PFS_ASSESSOR = re.compile(
     r"(?:\bPFS\b|progression[- ]free\s+survival)[^.]{0,70}?"
     r"(?:assessed|reviewed)\s+by\s+(?:an?\s+)?(?:BICR\b|blinded independent central review\b)", re.I
@@ -60,13 +69,7 @@ def slug(text: str) -> str:
 
 def endpoint(text: str) -> str | None:
     text = compact(text)
-    if re.match(r"^(?:Overall Survival\b|OS\b)", text, re.I):
-        return "os"
-    if re.match(r"^(?:Progression[- ]free Survival\b|PFS\b)", text, re.I):
-        return "pfs"
-    if re.match(r"^(?:Disease[- ]free Survival\b|DFS\b)", text, re.I):
-        return "dfs"
-    return None
+    return next((key for key, pattern in ENDPOINT_BANDS.items() if pattern.match(text)), None)
 
 
 def width(box: Box) -> float:

@@ -91,6 +91,16 @@ class TableExtractorTests(unittest.TestCase):
         self.assertIsNone(rows[0]["trial_id"])
         self.assertEqual(rows[0]["population"], "tps-ge-50")
 
+    def test_endpoint_band_ends_at_footnote_mark(self):
+        rows = self.parse(
+            headers() + row(20, "OS", "", "", "") + row(30, "HR", "0.66 (0.50, 0.9)", "-")
+            + row(40, "Progression-free Survivala", "", "", "")
+            + row(50, "HR", "0.63 (0.51, 0.85)", "-")
+        )
+        self.assertEqual([(r["endpoint"], r["hr"]) for r in rows], [
+            ("os", "0.66"), ("pfs", "0.63"),
+        ])
+
     def test_strict_value_syntax(self):
         self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))
         for raw in ("nan (0.1, 0.9)", "0.6 (0.7, 0.9)", "0.0 (0.0, 0.9)", "0.5 (0.2, 0.6)%"):

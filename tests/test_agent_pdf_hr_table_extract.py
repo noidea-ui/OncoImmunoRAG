@@ -2,7 +2,9 @@
 
 import unittest
 
-from scripts.pdf_hr_table_extract import Cell, find_trial, parse_table, values
+from scripts.pdf_hr_table_extract import (
+    Cell, caption_number, endpoint, find_trial, parse_table, values,
+)
 
 
 def cell(x0, y0, x1, y1, text):
@@ -134,6 +136,47 @@ class TableExtractorTests(unittest.TestCase):
         self.assertEqual(find_trial(CAPTION, pairs, 20), ("EXAMPLE-123", None, None))
         self.assertEqual(find_trial("Table 6: EXAMPLE-123 and OTHER-456", pairs, 20),
                          (None, None, None))
+
+    def test_anchored_colon_and_period_captions_only(self):
+        for text, number in ((" Table 12. Results", "12"), ("\u00a0Table 9A: Results", "9A")):
+            with self.subTest(text=text):
+                self.assertEqual(caption_number(text), number)
+        for text in ("See Table 12. Results", "Table 12.3 Results", "Table 12. 3 Results",
+                     "Table 9 Tables", "Reference ID: 123Table 5: Results"):
+            with self.subTest(text=text):
+                self.assertIsNone(caption_number(text))
+
+    def test_explicit_efs_bands_and_no_prose_context(self):
+        for text in ("EFS", "EFS*", "Event-Free Survival (EFS)†", "Event-free survival^a"):
+            with self.subTest(text=text):
+                self.assertEqual(endpoint(text), "efs")
+        for text in ("Other EFS endpoints", "EFS in a later analysis", "EFS-like", "EFSA"):
+            with self.subTest(text=text):
+                self.assertIsNone(endpoint(text))
+        rows = self.parse(
+            headers() + row(20, "EFS*", "", "", "")
+            + row(30, "Hazard Ratio (95% CI)†", "0.68 (0.50, 0.90)", "-")
+        )
+        self.assertEqual([(r["endpoint"], r["ci_level_pct"]) for r in rows], [("efs", "95")])
+        self.assertEqual(self.parse(
+            headers() + row(20, "EFS in a later analysis", "", "", "")
+            + row(30, "HR", "0.68 (0.50, 0.90)", "-")
+        ), [])
+
+    def test_ci_level_only_from_bound_hr_label_or_cell(self):
+        base = headers() + row(20, "OS", "", "", "")
+        for label, estimate, expected in (
+            ("HR", "0.68 (0.50, 0.90)", None),
+            ("HR", "0.68 (90% confidence interval: 0.50, 0.90)", "90"),
+            ("HR (95% CI)", "0.68 (95.0% CI: 0.50, 0.90)", "95"),
+            ("HR (95% CI)", "0.68 (90% CI: 0.50, 0.90)", None),
+            ("HR (100% CI)", "0.68 (0.50, 0.90)", None),
+            ("HR (95% power)", "0.68 (0.50, 0.90)", None),
+        ):
+            with self.subTest(label=label, estimate=estimate):
+                rows = self.parse(base + row(25, "Median (97.5% CI)", "", "", "")
+                                  + row(40, label, estimate, "-"))
+                self.assertEqual([r["ci_level_pct"] for r in rows], [expected])
 
     def test_strict_value_syntax(self):
         self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))

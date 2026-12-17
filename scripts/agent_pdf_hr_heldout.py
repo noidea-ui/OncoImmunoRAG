@@ -1,4 +1,4 @@
-"""Whole-document FDA PDF held-out runner. This runner never loads reference answers."""
+"""Whole-document FDA PDF open-development rerun, without loading reference answers."""
 
 from __future__ import annotations
 
@@ -19,11 +19,15 @@ from agent_pdf_benchmark import (
     MAX_PDF_BYTES, BenchmarkError, download, encode, result_records, sha256_file,
 )
 
-EXTRACTOR = "ffa1b2caa3922016f635ebbb0c59ed4dd3c79465"
+LEGACY_EXTRACTOR = "888e862128fa897ff4e9b529a47d606134a7647f"
 REFERENCE_COMMITMENT = "1be8ea1ddf411d68bc4ba124c57fdb7887ea73642d658fa1369d4809a79ad300"
 SOURCES = {
     "C": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/761069s051lbl.pdf",
     "D": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761034s065lbl.pdf"
+}
+REPLAY_SHA256 = {
+    "C": "cef5087bb399537da046a7f60a21b0252a38b0c7998038261258e8660509e2fa",
+    "D": "d22f4826d0049d135b5e90dfe26aec0fddbc5c46258b0672b4f11011da02904c",
 }
 MAX_PAGES = 1000
 MAX_CANDIDATES = 1000
@@ -53,7 +57,8 @@ def offline(host_net: str, revision: str) -> None:
 
 
 def candidate(row: object, source_id: str, page_num: int) -> dict[str, Any]:
-    if type(row) is not dict or set(row) != CELL_FIELDS | SCOPE_FIELDS | {"bbox", "trial_id_source_page"}:
+    geometry_fields = CELL_FIELDS | SCOPE_FIELDS | {"bbox", "trial_id_source_page", "ci_level_pct"}
+    if type(row) is not dict or set(row) != geometry_fields:
         raise BenchmarkError("geometry candidate schema mismatch")
     if type(row["page"]) is not int or row["page"] != page_num or row["document"] != source_id:
         raise BenchmarkError("geometry candidate source or page mismatch")
@@ -61,6 +66,11 @@ def candidate(row: object, source_id: str, page_num: int) -> dict[str, Any]:
         value = row[field]
         if value is not None and (type(value) is not str or LABEL.fullmatch(value) is None):
             raise BenchmarkError("geometry scalar label outside bounds")
+    level = row["ci_level_pct"]
+    if level is not None and (type(level) is not str
+                              or re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,4})?", level) is None
+                              or not 0 < float(level) < 100):
+        raise BenchmarkError("geometry CI level outside bounds")
     registry_page = row["trial_id_source_page"]
     if row["trial_id"] is None:
         if registry_page is not None:
@@ -118,17 +128,25 @@ def legacy(path: Path, source_id: str) -> list[dict[str, Any]]:
 def evaluate(phase: str, directory: Path, inputs: dict[str, str], host_net: str, head: str) -> None:
     offline(host_net, head)
     logging.disable(logging.CRITICAL)
-    rows = [{"kind": "protocol", "schema": 1, "phase": phase, "extractor_commit": EXTRACTOR,
-             "workflow_commit": head, "reference_commitment_sha256": REFERENCE_COMMITMENT,
-             "network": "isolated", "geometry_ci_level_emitted": False, "selection": "every_physical_page", "source_ids": sorted(inputs),
-             "dependency": "pdfplumber==0.11.9" if phase == "geometry" else "pypdf==6.14.2"}]
+    rows = [{
+        "kind": "protocol", "schema": 2, "phase": "open_development", "method": phase,
+        "extractor_commit": head if phase == "geometry" else LEGACY_EXTRACTOR,
+        "workflow_commit": head, "reference_commitment_sha256": REFERENCE_COMMITMENT,
+        "prior_blind_run": 50016069264, "network": "isolated",
+        "geometry_ci_level_emitted": phase == "geometry", "selection": "every_physical_page",
+        "source_ids": sorted(inputs),
+        "dependency": "pdfplumber==0.11.9" if phase == "geometry" else "pypdf==6.14.2",
+    }]
     for source_id in sorted(inputs):
         path = directory / f"{source_id}.pdf"
         with path.open("rb") as stream:
             if stream.read(5) != b"%PDF-" or not 5 <= path.stat().st_size <= MAX_PDF_BYTES:
                 raise BenchmarkError("held-out PDF failed isolated input checks")
+        digest = sha256_file(path)
+        if digest != REPLAY_SHA256[source_id]:
+            raise BenchmarkError("input bytes differ from the prior blind run")
         rows.append({"kind": "input", "source_id": source_id, "bytes": path.stat().st_size,
-                     "sha256": sha256_file(path)})
+                     "sha256": digest})
         with open(os.devnull, "w", encoding="utf-8") as sink, contextlib.redirect_stdout(sink):
             with contextlib.redirect_stderr(sink):
                 rows.extend((geometry if phase == "geometry" else legacy)(path, source_id))
@@ -136,7 +154,7 @@ def evaluate(phase: str, directory: Path, inputs: dict[str, str], host_net: str,
     body = ("\n".join(lines) + "\n").encode("utf-8")
     if len(body) > MAX_OUTPUT_BYTES:
         raise BenchmarkError("held-out output byte bound exceeded; no truncation")
-    prefix = f"HOLDOUT_{phase.upper()}"
+    prefix = f"OPEN_DEVELOPMENT_{phase.upper()}"
     for line in lines:
         print(f"{prefix}_JSONL {line}")
     print(f"{prefix}_SHA256 {hashlib.sha256(body).hexdigest()}")

@@ -1,7 +1,7 @@
-name: PDF HR independent held-out documents
+name: PDF HR caption and CI open development
 on:
   push:
-    branches: ['dot/pdf-hr-heldout']
+    branches: ['dot/pdf-hr-caption-fix']
 
 permissions:
   contents: read
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      BASE_SHA: 'ffa1b2caa3922016f635ebbb0c59ed4dd3c79465'
+      BASE_SHA: '974ed039f786daa8dfc1d3cd66ea295729c88a90'
       SOURCE_MANIFEST: tests/fixtures/public-pdf-hr-heldout-inputs.json
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -21,12 +21,21 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Confirm reviewed scope and frozen extractors
+      - name: Confirm reviewed scope, frozen legacy and geometry tests
         run: |
           set -euo pipefail
-          python scripts/agent_check.py docs/tasks/T-pdf-hr-heldout.json \
-            --base "$BASE_SHA" --order-blob c8096238512b03ed98aeebd21b9f0a5ea7afa998
-          git diff --exit-code "$BASE_SHA" -- scripts/pdf_hr_extract.py scripts/pdf_hr_table_extract.py
+          python scripts/agent_check.py docs/tasks/T-pdf-hr-caption-fix.json \
+            --base "$BASE_SHA" --order-blob 3af7c75acf8d8ca5c0a8d6a7ead261642e92ef2e
+          git diff --exit-code "$BASE_SHA" -- scripts/pdf_hr_extract.py
+          PYTHONPATH=src:tests python - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.loadTestsFromName("test_agent_pdf_hr_table_extract")
+          if not suite.countTestCases():
+              raise SystemExit("No geometry tests found")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          passed = result.wasSuccessful() and not result.skipped and not result.expectedFailures
+          raise SystemExit(0 if passed else 1)
+          PY
       - name: Install pinned wheels and fetch only reviewed FDA inputs
         run: |
           set -euo pipefail
@@ -52,7 +61,7 @@ jobs:
           "$work/venv/bin/python" -m pip --isolated check
           timeout --kill-after=5s 110s "$work/venv/bin/python" \
             scripts/agent_pdf_hr_heldout.py download "$SOURCE_MANIFEST" "$work"
-      - name: Freeze geometry predictions on every page without network
+      - name: Rerun updated geometry on every page without network
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/pdf-hr-heldout"
@@ -63,7 +72,7 @@ jobs:
             "$work/venv/bin/python" "$GITHUB_WORKSPACE/scripts/agent_pdf_hr_heldout.py" \
             geometry "$GITHUB_WORKSPACE/$SOURCE_MANIFEST" "$work" --host-net "$host_net" \
             --head "$GITHUB_SHA"
-      - name: Freeze legacy plain and layout predictions on the same bytes
+      - name: Rerun unchanged legacy plain and layout on the same bytes
         continue-on-error: true
         run: |
           set -euo pipefail

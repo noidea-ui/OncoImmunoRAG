@@ -12,8 +12,11 @@ from typing import Any
 
 Box = tuple[float, float, float, float]
 NUMBER = r"(?:[0-9]{1,6}(?:\.[0-9]{1,8})?|\.[0-9]{1,8})"
+CI_UNIT = r"(?:CI\b|confidence\s+interval\b)"
+CI_LEVEL = re.compile(rf"(?<![\d.,+\-−])([0-9]{{1,3}}(?:\.[0-9]{{1,4}})?)\s*%\s*{CI_UNIT}", re.I)
 VALUE = re.compile(
-    rf"^\s*({NUMBER})\s*[\[(]\s*({NUMBER})\s*(?:,|[-–—−]|\bto\b)\s*"
+    rf"^\s*({NUMBER})\s*[\[(]\s*(?:[0-9]{{1,3}}(?:\.[0-9]{{1,4}})?\s*%\s*"
+    rf"{CI_UNIT}\s*[:=,]?\s*)?({NUMBER})\s*(?:,|[-–—−]|\bto\b)\s*"
     rf"({NUMBER})\s*[\])]\s*$", re.I
 )
 HR = re.compile(r"^(?:hazard\s+ratio\b|\bHR\b)", re.I)
@@ -22,7 +25,10 @@ ARM_EVIDENCE = re.compile(r"(?:\bn\s*=\s*\d+|\b\d+(?:\.\d+)?\s*mg\b|\bplacebo\b)
 DOSE = re.compile(r"\b(\d+(?:\.\d+)?)\s*mg\s*/\s*(kg|m[²2])\b", re.I)
 FREQUENCY = re.compile(r"\b(?:every\s+|q\s*)(\d+)\s*(?:weeks?\b|w\b)", re.I)
 REF = re.compile(r"^[-–—−\s]+$")
-CAPTION = re.compile(r"\bTable\s+(\d{1,4}[A-Za-z]?)\s*:", re.I)
+CAPTION = re.compile(
+    r"^[ \t\u00a0]*Table[ \t\u00a0]+([0-9]{1,4}[A-Za-z]?)[ \t\u00a0]*(?::|\.(?![ \t\u00a0]*[0-9]))",
+    re.I,
+)
 HSPACE = r"[ \t\u00a0]"
 TRIAL = re.compile(
     rf"(?<![A-Za-z0-9-])([A-Z]{{3,15}}(?:-[A-Z]{{2,15}}){{0,2}})"
@@ -47,6 +53,11 @@ ENDPOINT_BANDS = {
         r"^(?:Disease[- ]free Survival|DFS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I
     ),
 }
+EFS_BAND = re.compile(
+    r"^(?:EFS|Event[- ]Free Survival(?:\s*\(\s*EFS\s*\))?)"
+    r"\s*(?:[†‡*¶§#¹²³⁴⁵⁶⁷⁸⁹⁰]+|\^[a-z])?$",
+    re.I,
+)
 PFS_ASSESSOR = re.compile(
     r"(?:\bPFS\b|progression[- ]free\s+survival)[^.]{0,70}?"
     r"(?:assessed|reviewed)\s+by\s+(?:an?\s+)?(?:BICR\b|blinded independent central review\b)", re.I
@@ -76,6 +87,8 @@ def slug(text: str) -> str:
 
 def endpoint(text: str) -> str | None:
     text = compact(text)
+    if EFS_BAND.fullmatch(text):
+        return "efs"
     return next((key for key, pattern in ENDPOINT_BANDS.items() if pattern.match(text)), None)
 
 
@@ -145,6 +158,19 @@ def values(text: str) -> tuple[str, str, str] | None:
     return None
 
 
+def caption_number(text: str) -> str | None:
+    match = CAPTION.match(text)
+    return match[1] if match else None
+
+
+def confidence_level(row_label: str, cell_text: str) -> str | None:
+    levels = {Decimal(m[1]) for text in (row_label, cell_text) for m in CI_LEVEL.finditer(text)}
+    if len(levels) != 1:
+        return None
+    level = levels.pop()
+    return format(level.normalize(), "f") if 0 < level < 100 else None
+
+
 def find_trial(
     caption: str, registry_lines: Iterable[tuple[int, str]], table_page: int,
 ) -> tuple[str | None, str | None, int | None]:
@@ -205,7 +231,8 @@ def cell_pairs(row: list[Cell], next_row: list[Cell]) -> Iterable[tuple[Cell, tu
                    and -1 <= other.box[1] - cell.box[3] <= 3]
         if len(aligned) == 1 and (result := values(cell.text + " " + aligned[0].text)):
             other = aligned[0]
-            yield Cell((cell.box[0], cell.box[1], cell.box[2], other.box[3]), ""), result
+            yield Cell((cell.box[0], cell.box[1], cell.box[2], other.box[3]),
+                       cell.text + " " + other.text), result
 
 
 def parse_table(
@@ -249,6 +276,7 @@ def parse_table(
                 "document": document, "page": page, "table": table, "arm": key,
                 "endpoint": band, "assessment": assessor,
                 "hr": hr, "ci_low": low, "ci_high": high,
+                "ci_level_pct": confidence_level(row[0].text, cell.text),
                 "trial": trial, "trial_id": registry, "trial_id_source_page": registry_page,
                 "population": cohort,
                 "comparison": names_in_direction(foot, arms, key),
@@ -271,12 +299,12 @@ def page_tables(
     context = " ".join(text for _, text in registry_lines)
     caps = []
     for idx, line in enumerate(lines):
-        match = CAPTION.search(line["text"])
-        if match:
+        table_id = caption_number(line["text"])
+        if table_id is not None:
             consecutive = [line["text"]]
             if idx + 1 < len(lines) and consecutive[0].count("(") > consecutive[0].count(")"):
                 consecutive.append(lines[idx + 1]["text"])
-            caps.append((idx, float(line["top"]), match[1], compact(" ".join(consecutive))))
+            caps.append((idx, float(line["top"]), table_id, compact(" ".join(consecutive))))
     records, shapes = [], []
     selected = set()
     candidates = page.find_tables()

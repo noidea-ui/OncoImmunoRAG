@@ -1,0 +1,17 @@
+{
+  "task": "T-pdf-hr-caption-fix",
+  "goal": "Repair anchored period-style table captions, explicit EFS bands and scoped CI levels, then rerun the same reviewed PDFs as open development.",
+  "base": "974ed039f786daa8dfc1d3cd66ea295729c88a90",
+  "allow": [
+    "scripts/pdf_hr_table_extract.py",
+    "tests/test_agent_pdf_hr_table_extract.py",
+    "scripts/agent_pdf_hr_heldout.py",
+    ".github/workflows/agent-pdf-hr-heldout.yml",
+    "docs/pdf-hr-table-development.md",
+    "docs/tasks/T-pdf-hr-caption-fix.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

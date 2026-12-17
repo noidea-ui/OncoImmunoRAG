@@ -94,3 +94,15 @@ otherwise null; the gold comparator distinguishes these schemas and concepts.
 No assessor, trial, population or direction is inferred. No unsupported rows,
 longer labels, or other assessor phrases are accepted. Only a valid exact
 band survives, subject to the same reset rules and eight-row limit.
+
+### Immediate PFS event-summary row, open development only
+
+An exactly labelled disease-progression-or-death percentage row with two
+separately occupied arm positions and valid integer counts/percentages may
+preserve a BICR PFS band only immediately after its authenticated heading.
+This non-emitting row cannot refresh or start an endpoint, attach a different
+assessor, or make a clinical classification. Both old replay identities and
+canonical predictions are pinned. The prerequisite checks the exact original
+reset and the one remaining expected added record before printing any repaired
+predictions. Even all four open-development records would not change the
+initial blind result or establish newly validated provenance.

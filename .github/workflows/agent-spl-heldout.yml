@@ -1,7 +1,7 @@
-name: SPL exact PFS assessor prerequisite and open replay
+name: SPL exact PFS event row prerequisite and open replay
 on:
   push:
-    branches: ['dot/spl-pfs-assessor']
+    branches: ['dot/spl-pfs-event-row']
 permissions:
   contents: read
 jobs:
@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     env:
-      BASE: '6dd483054410be9ae146a7ccc22fa2c7716b9f54'
-      ORDER: 'docs/tasks/T-spl-pfs-assessor.json'
-      PARSER_BLOB: 'd441c7ae5dc08a6e9352fc4afc9fa089cc44c4fc'
+      BASE: 'cab53c66846b33209ba0f10a9636ea79f2389a12'
+      ORDER: 'docs/tasks/T-spl-pfs-event-row.json'
+      PARSER_BLOB: '7b780a740136107f478e38ba9633c3946a1e36d0'
       INPUTS: 'tests/fixtures/public-spl-heldout-inputs.json'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -27,31 +27,31 @@ jobs:
           test "$(git rev-parse "HEAD:$INPUTS")" = "b2f3d73c4584602619808acc1ac6e45d3026d05e"
           test "$(git hash-object "$INPUTS")" = "b2f3d73c4584602619808acc1ac6e45d3026d05e"
           test "$(git hash-object scripts/probe_spl_generic.py)" = "$PARSER_BLOB"
-          git diff --exit-code "$BASE" -- "$INPUTS" scripts/probe_spl_structure.py
-          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "bae998ec10c3cd6b49973c976b0a1c88e86f90b8"
+          git diff --exit-code "$BASE" -- "$INPUTS" scripts/probe_spl_structure.py scripts/agent_spl_heldout.py
+          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "33ff772c802bbe6f7020b2e411914a55c88d694e"
           python -B - <<'PY'
           import json, os, subprocess, unittest
           from pathlib import Path
           paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
           delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
                                            os.environ["BASE"], "HEAD", "--"]).decode()
-          expected = sorted(("A\t" if p in (os.environ["ORDER"], "scripts/agent_spl_pfs_check.py") else "M\t") + p for p in paths)
-          if len(paths) != 7 or sorted(delta.splitlines()) != expected:
-              raise SystemExit("Require two exact additions and five exact modifications")
+          expected = sorted(("A\t" if p in (os.environ["ORDER"], "scripts/agent_spl_pfs_event_check.py") else "M\t") + p for p in paths)
+          if len(paths) != 6 or sorted(delta.splitlines()) != expected:
+              raise SystemExit("Require two exact additions and four exact modifications")
           runner = Path("scripts/agent_spl_heldout.py")
           compile(runner.read_bytes(), runner.name, "exec")
-          prereq = Path("scripts/agent_spl_pfs_check.py")
+          prereq = Path("scripts/agent_spl_pfs_event_check.py")
           compile(prereq.read_bytes(), prereq.name, "exec")
           suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_generic.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun != 13 or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+          if result.testsRun != 14 or not result.wasSuccessful() or result.skipped or result.expectedFailures:
               raise SystemExit(1)
           PY
       - name: Fetch the two reviewed NLM archives into private temporary directories
         run: |
           set -euo pipefail
           umask 077
-          work="$RUNNER_TEMP/spl-pfs-replay"
+          work="$RUNNER_TEMP/spl-pfs-event-replay"
           mkdir "$work"
           mkdir "$work/X1" "$work/X2"
           git show "$BASE:scripts/probe_spl_generic.py" > "$work/base_probe.py"
@@ -65,12 +65,12 @@ jobs:
       - name: Open-development replay of byte-pinned archives in network isolation
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/spl-pfs-replay"
+          work="$RUNNER_TEMP/spl-pfs-event-replay"
           host_net="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 120s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
             HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
-            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_pfs_check.py" \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_pfs_event_check.py" \
             "$GITHUB_WORKSPACE/$INPUTS" "$work" "$host_net"
           sudo -n timeout --kill-after=5s 150s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
@@ -81,7 +81,7 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/spl-pfs-replay"
+          work="$RUNNER_TEMP/spl-pfs-event-replay"
           for label in X1 X2; do
             if test -d "$work/$label"; then
               rm -f -- "$work/$label/archive.zip"

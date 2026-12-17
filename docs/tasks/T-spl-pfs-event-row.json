@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-pfs-event-row",
+  "base": "cab53c66846b33209ba0f10a9636ea79f2389a12",
+  "goal": "Verify the exact previously observed PFS event-summary reset before open replay of one non-emitting descriptive-row preservation rule.",
+  "allow": [
+    ".github/workflows/agent-spl-heldout.yml",
+    "scripts/probe_spl_generic.py",
+    "tests/test_spl_generic.py",
+    "docs/spl-generic-candidate.md",
+    "docs/tasks/T-spl-pfs-event-row.json",
+    "scripts/agent_spl_pfs_event_check.py"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

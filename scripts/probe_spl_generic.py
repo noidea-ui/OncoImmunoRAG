@@ -248,6 +248,20 @@ def _qualified_pfs_heading(row: list, width: int) -> bool:
     return not any(tails) or all(re.fullmatch(r"n\s*=\s*[1-9][0-9]{0,4}", t) for t in tails)
 
 
+EVENT_SUMMARY = re.compile(r"(?:0|[1-9][0-9]{0,7})\s*\(\s*(?:100|[1-9]?[0-9])\s*%?\s*\)")
+
+
+def _pfs_event_summary(row: list, heads: list) -> bool:
+    if ([s for _, s, _ in row] != [1, 1, 1]
+            or [s for _, s, _ in heads] != [1, 1, 1]
+            or _label(row[0][2]) != "disease progression or death (%)"):
+        return False
+    a, b = (_label(node) for _, _, node in heads[1:])
+    return bool(a and b and a != b and all(
+        EVENT_SUMMARY.fullmatch(_label(node)) for _, _, node in row[1:]
+    ))
+
+
 def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
     layout = _layout(table)
     if layout is None:
@@ -273,6 +287,9 @@ def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
         if _qualified_pfs_heading(row, last):
             band, label_row, assessor = "PFS", idx, "BICR"
             continue
+        if (band == "PFS" and assessor == "BICR" and label_row == idx - 1
+                and _pfs_event_summary(row, heads)):
+            continue  # Descriptive only; cannot open, refresh, or switch a band.
         label = _label(row[0][2])
         endpoint, metric = _heading_tokens(label)
         if endpoint:

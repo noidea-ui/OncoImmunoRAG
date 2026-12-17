@@ -218,6 +218,31 @@ class Generic(unittest.TestCase):
             self.assertEqual((r["endpoint"], r["assessor"]), (code, None))
         self.assertEqual(extract(t.replace(band, ""))["records"], [])
 
+    def test_pfs_event_summary_retains_only_immediate_qualified_band(self):
+        anchor = '<tr><th colspan="3">Progression-Free Survival per BICR</th></tr>'
+        events = ('<tr><td>Disease progression or death (%)</td><td>14 (60)</td>'
+                  '<td>22 (100%)</td></tr>')
+        t = TABLE.replace('<tr><th>Event-Free Survival</th><td>r</td><td>z</td></tr>', anchor + events)
+        r = evidence(extract(t))
+        self.assertEqual((r["endpoint"], r["assessor"], r["endpoint_row"], r["row"]),
+                         ("PFS", "BICR", 1, 4))
+        for before, after in (
+            ("Disease progression or death (%)", "Disease progression or death in subgroup (%)"),
+            ("Disease progression or death (%)", "Disease progression and death (%)"),
+            ("14 (60)", "14 (60, 63)"), ("14 (60)", "14 (60.5)"),
+            ("14 (60)", "14 (101%)"), ("14 (60)", "0.6 (60)"), ("14 (60)", ""),
+            ("<td>14 (60)</td><td>22 (100%)</td>", '<td colspan="2">14 (60)</td>'),
+            ("Red group", "Blue group"),
+            ("<th>Red group</th>", "<th/>"),
+            ("Progression-Free Survival per BICR", "Progression-Free Survival"),
+            ("Progression-Free Survival per BICR", "Overall Survival"),
+            (anchor, ""), (events, events * 2),
+            (events, '<tr><td>Median</td><td>9</td><td>8</td></tr>' + events),
+            ("<tr><td>Median</td><td>9</td><td>8</td></tr>",
+             "<tr><td>Median</td><td>9</td><td>8</td></tr>" * 7),
+        ):
+            self.assertEqual(extract(t.replace(before, after))["records"], [], (before, after))
+
     def test_source_types_pins_and_forbidden_xml(self):
         raw = zip_document(document())
         good = g.probe(raw, SET, 17)["identity"]

@@ -1,0 +1,18 @@
+{
+  "task": "T-agent-harness",
+  "goal": "Check committed paths against reviewed scope and exercise source isolation and selection with synthetic inputs.",
+  "base": "8aef012d4fa0e8c06cf02ddf5080baab241cd8b2",
+  "allow": [
+    "AGENTS.md",
+    "docs/agent-harness.md",
+    "docs/tasks/T-agent-harness.json",
+    "scripts/agent_check.py",
+    "tests/test_agent_check.py",
+    "tests/test_agent_evidence.py",
+    ".github/workflows/agent-check.yml"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

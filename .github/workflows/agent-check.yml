@@ -1,0 +1,40 @@
+name: Agent harness bootstrap
+on:
+  push:
+    branches: ['dot/agent-harness']
+
+permissions:
+  contents: read
+
+jobs:
+  scope-and-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check committed scope against reviewed base and work order
+        run: >-
+          python scripts/agent_check.py docs/tasks/T-agent-harness.json
+          --base 8aef012d4fa0e8c06cf02ddf5080baab241cd8b2
+          --order-blob 6852a6d99484d7c783c3710dea4623cc18919d25
+      - name: Run both offline test modules and reject empty suites
+        env:
+          PYTHONPATH: src:tests
+        run: |
+          python - <<'PY'
+          import unittest
+          suite = unittest.TestSuite()
+          for name in ("test_agent_check", "test_agent_evidence"):
+              tests = unittest.defaultTestLoader.loadTestsFromName(name)
+              if not tests.countTestCases():
+                  raise SystemExit(f"No tests found: {name}")
+              suite.addTests(tests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() and not result.skipped else 1)
+          PY

@@ -49,12 +49,13 @@ function checkTuple(o,task,docs,{kind="output"}={}) {
 export function sha256(bytes) {return createHash("sha256").update(bytes).digest("hex");}
 function parse(bytes,msg) {
   assert.ok(Buffer.isBuffer(bytes)&&bytes.length<=bytesLimit,msg);
-  return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+  try {return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));}
+  catch {assert.fail("input is not valid UTF-8 JSON");}
 }
 function baseManifest(bytes) {
   const m=parse(bytes,"manifest bytes");
   record(m,["schema","benchmark_id","k","documents","tasks"],"manifest schema");
-  assert.equal(m.schema,"oe-offline-manifest-v1");
+  assert.equal(m.schema,"oe-offline-manifest-v1","manifest schema version");
   checkId(m.benchmark_id,"benchmark ID");
   assert.ok(Number.isInteger(m.k)&&m.k>=1&&m.k<=100,"candidate budget range");
   const docs=new Map();
@@ -84,7 +85,7 @@ function baseManifest(bytes) {
 function prediction(base,predBytes) {
   const p=parse(predBytes,"predictions bytes");
   record(p,["schema","manifest_sha256","run_id","rows"],"predictions schema");
-  assert.equal(p.schema,"oe-offline-predictions-v1");
+  assert.equal(p.schema,"oe-offline-predictions-v1","predictions schema version");
   assert.equal(p.manifest_sha256,base.manifest_hash,"predictions use another manifest");
   checkId(p.run_id,"run ID");
   return completeRows(p.rows,base.tasks,(r,t)=>{
@@ -99,7 +100,7 @@ function prediction(base,predBytes) {
   });
 }
 function completeRows(rows,tasks,verify) {
-  const map=index(array(rows,"task result array"),"duplicate task result");
+  const map=index(array(rows,"task result array"),"id","duplicate task result");
   assert.equal(map.size,tasks.size,"task result count differs from manifest");
   for(const [id,t] of tasks) {
     const row=map.get(id);
@@ -131,7 +132,7 @@ export function score(manifestBytes,predBytes,predDigest,keyBytes,keyDigest) {
   const base=baseManifest(manifestBytes),preds=prediction(base,predBytes);
   const k=parse(keyBytes,"score key bytes");
   record(k,["schema","manifest_sha256","rows"],"score key schema");
-  assert.equal(k.schema,"oe-offline-key-v1");
+  assert.equal(k.schema,"oe-offline-key-v1","score-key schema version");
   assert.equal(k.manifest_sha256,base.manifest_hash,"key uses another manifest");
   const keys=completeRows(k.rows,base.tasks,(row,task)=>{
     record(row,["id","judgement","targets"],"score-key task schema");
@@ -207,8 +208,10 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
     assert.ok(Object.keys(networkInterfaces()).every(n=>n==="lo"));
   }
   const [cmd,...args]=process.argv.slice(2);
+  try {
   if(cmd==="lock"&&args.length===2) console.log(JSON.stringify(lockPredictions(readSafe(args[0]),readSafe(args[1])),null,2));
   else if(cmd==="score"&&args.length===5) console.log(JSON.stringify(
     score(readSafe(args[0]),readSafe(args[1]),args[2],readSafe(args[3]),args[4]),null,2));
   else {console.error("Usage: node offline_score.mjs lock MANIFEST PREDICTIONS | score MANIFEST PREDICTIONS PREDICTIONS_SHA256 SCORE_KEY SCORE_KEY_SHA256");process.exitCode=2;}
+  } catch(e) {console.error("Scoring input rejected: "+(e.code==="ERR_ASSERTION"?e.message:"unable to read input file"));process.exitCode=1;}
 }

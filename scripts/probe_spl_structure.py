@@ -115,18 +115,26 @@ def metadata(root: Node) -> dict:
 
 
 def visible(node: Node) -> str:
-    pieces = [node.text or ""]
-    notes = (NS + "footnote", NS + "footnoteRef")
-    for i, child in enumerate(node):
-        if child.tag not in notes:
-            pieces.append(visible(child))
-        tail = child.tail or ""
-        # Ignore only punctuation separating two explicit adjacent XML note elements.
-        if (tail.strip() == "," and child.tag in notes
-                and i + 1 < len(node) and node[i + 1].tag in notes):
-            continue
-        pieces.append(tail)
-    return " ".join(" ".join(pieces).split())
+    """Strip notes; drop only a comma located *between* two XML note nodes.
+
+    Styling wrappers may contain just the separator. The sentinel is NUL,
+    which cannot appear in parsed XML 1.0 text.
+    """
+    def tokens(el: Node) -> list[str]:
+        result = [el.text or ""]
+        for child in el:
+            if child.tag in (NS + "footnote", NS + "footnoteRef"):
+                result.append("\0")
+            else:
+                result.extend(tokens(child))
+            result.append(child.tail or "")
+        return result
+
+    parts = " ".join(tokens(node)).split("\0")
+    for i in range(1, len(parts) - 1):
+        if parts[i].strip() == ",":
+            parts[i] = ""
+    return " ".join(" ".join(parts).split())
 
 
 def tables(root: Node) -> dict:
@@ -259,17 +267,7 @@ def main(path: Path, host: str) -> None:
                     zip_sha256=hashlib.sha256(raw).hexdigest())
     require(PINS == identity, "pin_mismatch")
     print(json.dumps(dict(identity=identity, isolated=True, pinned=True)))
-    target = tables(root)[33][3]
-    print(json.dumps(dict(notes=links(root, target)), sort_keys=True))
-    for i, row in enumerate(target.findall(NS + "tbody/" + NS + "tr"), 1):
-        cs = cells(row)
-        name = visible(cs[0]).lower()
-        if name.startswith(("overall survival", "progression", "hazard")):
-            print("heading_check", i, len(cs), len(name), name.endswith(","),
-                  [c.get("colspan", "-") for c in cs])
-    result = probe(root)
-    result.pop("notes")
-    print(json.dumps(result, sort_keys=True))
+    print(json.dumps(probe(root), sort_keys=True))
 
 
 if __name__ == "__main__":

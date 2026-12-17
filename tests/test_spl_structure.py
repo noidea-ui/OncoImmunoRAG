@@ -93,8 +93,11 @@ class Synthetic(unittest.TestCase):
                  '<footnote ID="q">two</footnote>')
         data = XML.replace("PFS", value, 1)
         self.assertEqual(p.probe(p.parse(data.encode()))["rows"]["PFS"]["scalar"], "0.54")
-        with self.assertRaises(p.Stop):
-            p.probe(p.parse(XML.replace("PFS", "PFS,", 1).encode()))
+        styled = value.replace(",", "<content>,</content>")
+        self.assertIn("PFS", p.probe(p.parse(XML.replace("PFS", styled, 1).encode()))["rows"])
+        for label in ("PFS,", value.replace(",", "<content>subgroup</content>")):
+            with self.assertRaises(p.Stop):
+                p.probe(p.parse(XML.replace("PFS", label, 1).encode()))
 
     def test_unapproved_redirect(self):
         for url in (fetch.HOST + "latest", fetch.URLS[0] + "&new=1", "http://example.org"):

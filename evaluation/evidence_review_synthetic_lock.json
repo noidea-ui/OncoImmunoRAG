@@ -1,0 +1,156 @@
+{
+  "schema": "oe-synthetic-retrieval-lock-v1",
+  "base": "9ff73d87d89ef716a7424c8d1e3a973e2420a03f",
+  "corpus": "demo/evidence-review/catalog.js#synthetic",
+  "protocol": {
+    "candidate_budget": 3,
+    "output_budget": 1,
+    "methods": [
+      "lexical",
+      "lexical-unique-top",
+      "exact-scope"
+    ],
+    "note": "Authored development stress cases, not independent gold or real users. Form fields are supplied, not predicted from text. Each method receives identical text and form; all receive identical top three candidates in identical order. The scorer alone sees gold."
+  },
+  "cases": [
+    {
+      "id": "A01",
+      "reason": "original report",
+      "text": "Locate the primary report's overall survival table for NCT00000001.",
+      "scope": {
+        "nct": "NCT00000001",
+        "population": "Intention-to-treat",
+        "endpoint": "Overall survival",
+        "version": "Synthetic primary report"
+      },
+      "gold": "demo-a1-overall"
+    },
+    {
+      "id": "A02",
+      "reason": "follow-up report",
+      "text": "For the same trial NCT00000001, I want the follow-up overall survival table, not the primary report.",
+      "scope": {
+        "nct": "NCT00000001",
+        "population": "Intention-to-treat",
+        "endpoint": "Overall survival",
+        "version": "Synthetic follow-up report"
+      },
+      "gold": "demo-a2-overall"
+    },
+    {
+      "id": "A03",
+      "reason": "subgroup / endpoint",
+      "text": "Show the marker-positive subgroup progression-free survival plot in the NCT00000001 follow-up.",
+      "scope": {
+        "nct": "NCT00000001",
+        "population": "Marker-positive subgroup",
+        "endpoint": "Progression-free survival",
+        "version": "Synthetic follow-up report"
+      },
+      "gold": "demo-a2-marker"
+    },
+    {
+      "id": "A04",
+      "reason": "comparator / namesake",
+      "text": "Which primary overall survival source compares against example comparator C in the study also called DEMO-A?",
+      "scope": {
+        "comparator": "Example comparator C",
+        "endpoint": "Overall survival",
+        "version": "Synthetic primary report"
+      },
+      "gold": "demo-b1-overall"
+    },
+    {
+      "id": "A05",
+      "reason": "cutoff / same report family",
+      "text": "Overall survival in the intention-to-treat group of NCT00000001 at the 2025-08-20 analysis cutoff.",
+      "scope": {
+        "nct": "NCT00000001",
+        "cutoff": "2025-08-20",
+        "population": "Intention-to-treat",
+        "endpoint": "Overall survival"
+      },
+      "gold": "demo-a2-overall"
+    },
+    {
+      "id": "A06",
+      "reason": "trial identity",
+      "text": "Primary overall survival in NCT00000002, not the first trial using the same display name.",
+      "scope": {
+        "nct": "NCT00000002",
+        "endpoint": "Overall survival",
+        "version": "Synthetic primary report"
+      },
+      "gold": "demo-b1-overall"
+    },
+    {
+      "id": "U01",
+      "reason": "wrong comparator",
+      "text": "NCT00000001 primary report: overall survival versus comparator C, rather than comparator B.",
+      "scope": {
+        "nct": "NCT00000001",
+        "endpoint": "Overall survival",
+        "comparator": "Example comparator C",
+        "version": "Synthetic primary report"
+      },
+      "gold": null
+    },
+    {
+      "id": "U02",
+      "reason": "wrong endpoint in subgroup",
+      "text": "Give the overall survival location for the marker-positive subgroup in the follow-up of NCT00000001.",
+      "scope": {
+        "nct": "NCT00000001",
+        "endpoint": "Overall survival",
+        "population": "Marker-positive subgroup",
+        "version": "Synthetic follow-up report"
+      },
+      "gold": null
+    },
+    {
+      "id": "U03",
+      "reason": "report versus cutoff",
+      "text": "Find the NCT00000001 follow-up overall survival table at the primary analysis cutoff 2025-01-15.",
+      "scope": {
+        "nct": "NCT00000001",
+        "endpoint": "Overall survival",
+        "version": "Synthetic follow-up report",
+        "cutoff": "2025-01-15"
+      },
+      "gold": null
+    },
+    {
+      "id": "U04",
+      "reason": "unlisted alternative arm",
+      "text": "Find intention-to-treat overall survival against comparator D in NCT00000001.",
+      "scope": {
+        "nct": "NCT00000001",
+        "endpoint": "Overall survival",
+        "population": "Intention-to-treat",
+        "comparator": "Example comparator D"
+      },
+      "gold": null
+    },
+    {
+      "id": "U05",
+      "reason": "no registry or anchor",
+      "text": "I need a verifiable source for overall survival from the synthetic unbound report only.",
+      "scope": {
+        "version": "Synthetic unbound report",
+        "endpoint": "Overall survival"
+      },
+      "gold": null
+    },
+    {
+      "id": "U06",
+      "reason": "wrong trial / report",
+      "text": "Report overall survival from the follow-up of NCT00000002, not its primary report.",
+      "scope": {
+        "nct": "NCT00000002",
+        "endpoint": "Overall survival",
+        "version": "Synthetic follow-up report"
+      },
+      "gold": null
+    }
+  ]
+}

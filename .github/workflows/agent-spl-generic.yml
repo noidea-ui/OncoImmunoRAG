@@ -1,0 +1,37 @@
+name: Frozen generic SPL parser (synthetic only)
+on:
+  push:
+    branches: ['dot/spl-generic-candidate']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Exact scope and offline synthetic checks
+        run: |
+          set -euo pipefail
+          export BASE='d7134a54c1f7efc57c6a8789d819487d58eceda6'
+          export ORDER='docs/tasks/T-spl-generic-candidate.json'
+          python scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob 6c44cd21d82caf01fe4bf4b4f6477ba6edff5f7e
+          python - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE"], "HEAD", "--"]).decode()
+          if len(paths) != 5 or sorted(delta.splitlines()) != sorted("A\t" + p for p in paths):
+              raise SystemExit("Require the exact five reviewed additions")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_generic.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit(1)
+          PY

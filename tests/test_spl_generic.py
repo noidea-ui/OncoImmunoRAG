@@ -1,0 +1,148 @@
+"""Pure synthetic fixtures; no held-out labels, network, models or applications."""
+
+import copy
+import io
+import unittest
+import zipfile
+
+from scripts import probe_spl_generic as g
+
+SET = "0cb69e5e-d49d-4673-8d17-9705f1d86cb2"
+DOC = "314d907c-9662-4100-a24b-b8533af8cbf9"
+GUID = "ebfdabe5-ba06-4994-88f0-98cd8d3e2ec9"
+HEAD = '<thead><tr><th/><th>Blue group</th><th>Red group</th></tr></thead>'
+BODY = """<tbody>
+<tr><th>Event-Free Survival</th><td>r</td><td>z</td></tr>
+<tr><td>Median</td><td>9</td><td>8</td></tr>
+<tr><td>Hazard ratio (90% CI)</td><td colspan="2">0.42 (0.21, 0.84)</td></tr>
+</tbody>"""
+TABLE = '<table><caption>Test table, NCT11111111</caption>' + HEAD + BODY + '</table>'
+
+
+def document(contents: str = TABLE, *, set_id: str = SET, doc: str = DOC,
+             version: int = 17) -> str:
+    return (f'<document xmlns="urn:hl7-org:v3"><id root="{doc}"/>'
+            f'<setId root="{set_id}"/><versionNumber value="{version}"/>'
+            f'<effectiveTime value="20230228"/><section><text>{contents}</text></section>'
+            '</document>')
+
+
+def zip_document(xml: str, name: str = "source.xml") -> bytes:
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(name, xml)
+    return f.getvalue()
+
+
+def extract(content: str = TABLE) -> dict:
+    return g.probe(zip_document(document(content)), SET, 17)
+
+
+def evidence(result: dict) -> dict:
+    return result["records"][0]
+
+
+class Generic(unittest.TestCase):
+    def test_row_banded_hr_and_document(self):
+        result = extract()
+        self.assertEqual(result["identity"]["document"], DOC)
+        r = evidence(result)
+        self.assertEqual((r["table"], r["section"], r["text"], r["table_child"]), (1, 1, 1, 1))
+        self.assertEqual((r["endpoint"], r["endpoint_row"], r["row"]), ("EFS", 1, 3))
+        self.assertEqual((r["cell"], r["column"], r["colspan"]), (2, 2, 2))
+        self.assertEqual((r["hr"], r["ci_lower"], r["ci_upper"]), ("0.42", "0.21", "0.84"))
+        self.assertEqual(r["ci_level"], "90")
+        self.assertEqual(r["registry"], "NCT11111111")
+        self.assertEqual([x["column"] for x in r["header_evidence"]], [2, 3])
+        for key in ("contrast_order", "population", "hr_direction", "bounds"):
+            self.assertIsNone(r[key])
+        self.assertNotIn("Blue group", str(result))
+
+    def test_column_hr_and_explicit_bound_columns(self):
+        t = """<table><caption>Another table</caption>
+        <thead><tr><th>Endpoint</th><th>HR</th><th>Lower CI</th><th>Upper CI</th></tr></thead>
+        <tbody><tr><td>Disease-Free Survival (DFS)</td><td>0.7</td><td>0.5</td><td>0.9</td></tr>
+        </tbody></table>"""
+        r = evidence(extract(t))
+        self.assertEqual((r["endpoint"], r["endpoint_row"], r["row"]), ("DFS", 1, 1))
+        self.assertEqual((r["ci_lower"], r["ci_upper"], r["ci_level"]), ("0.5", "0.9", None))
+        self.assertEqual(r["bounds"], [{"column": 3, "cell": 3}, {"column": 4, "cell": 4}])
+        self.assertIsNone(r["registry"])
+
+    def test_same_number_reject_wrong_identity_table_row_header(self):
+        result = extract()
+        gold = copy.deepcopy(evidence(result))
+        identity = result["identity"].copy()
+        self.assertEqual(g.match_gold(result, identity, gold), "match_structure_only")
+        for key, value in {"version": 16, "document": GUID, "set_id": GUID, "effective": "20230227",
+                           "xml_sha256": "a" * 64, "zip_sha256": "b" * 64}.items():
+            self.assertEqual(g.match_gold(result, {**identity, key: value}, gold), "reject_identity")
+        for key, value in {"table": 2, "row": 9, "cell": 3, "column": 3, "colspan": 1,
+                           "caption_sha256": "0" * 64, "endpoint": "OS",
+                           "header_evidence": gold["header_evidence"][::-1],
+                           "registry": "NCT22222222", "ci_lower": "0.20"}.items():
+            self.assertEqual(g.match_gold(result, identity, {**gold, key: value}), "reject_record")
+        del gold["header_evidence"]
+        self.assertEqual(g.match_gold(result, identity, gold), "gold_incomplete")
+
+    def test_exact_contrast_spelled_in_covering_header_only(self):
+        table = TABLE.replace("<th>Blue group</th><th>Red group</th>",
+                              '<th colspan="2">Blue vs Red</th>')
+        result = extract(table)
+        r = evidence(result)
+        self.assertIsNotNone(r["contrast_order"])
+        self.assertIsNone(r["hr_direction"])
+        self.assertEqual(g.match_gold(result, result["identity"], r), "match_explicit_contrast")
+        reverse = evidence(extract(table.replace("Blue vs Red", "Red vs Blue")))
+        self.assertNotEqual(reverse["contrast_order"], r["contrast_order"])
+        self.assertEqual(g.match_gold(result, result["identity"], reverse), "reject_record")
+
+    def test_separate_tables_and_registry_not_transferred(self):
+        unknown = TABLE.replace("Test table, NCT11111111", "Different table")
+        info = extract(TABLE + unknown)
+        self.assertEqual(len(info["records"]), 2)
+        self.assertEqual((info["records"][0]["table"], info["records"][1]["table"]), (1, 2))
+        self.assertIsNone(info["records"][1]["registry"])
+        self.assertIsNone(evidence(extract(TABLE.replace(
+            "NCT11111111", "NCT11111111 / NCT22222222")))["registry"])
+        self.assertEqual(extract(TABLE.replace(
+            "<caption>Test table, NCT11111111</caption>", ""))["records"], [])
+
+    def test_unsafe_or_ambiguous_geometry_abstains(self):
+        for a, b in (
+            ('colspan="2"', 'colspan="1"'), ('colspan="2"', 'colspan="3"'),
+            ('<td>r</td>', '<td rowspan="2">r</td>'), ("Median", "Different population"),
+            ("Hazard ratio (90% CI)", "Risk ratio"), ("Event-Free Survival", "Not stated"),
+            ("0.42 (0.21, 0.84)", "NaN (0.21, 0.84)"), ("0.42 (0.21, 0.84)", "0.42 (0.9, 1.1)"),
+            ("0.42 (0.21, 0.84)", "0.42 (0.21, 0.84]"),
+            ("0.42 (0.21, 0.84)", "0.42 (0.0, 0.84)"),
+        ):
+            self.assertEqual(extract(TABLE.replace(a, b))["records"], [], (a, b))
+
+    def test_no_leakage_between_sections_or_row_bands(self):
+        t = TABLE.replace("<caption>Test table, NCT11111111</caption>", "")
+        earlier = "<paragraph>NCT11111111</paragraph><paragraph>Table 2: synthetic</paragraph>"
+        got = evidence(extract(earlier + t))
+        self.assertIsNone(got["registry"])
+        self.assertEqual(got["table_child"], 3)
+        self.assertEqual(extract(TABLE.replace(
+            "<tr><td>Median</td><td>9</td><td>8</td></tr>",
+            "<tr><td>Median</td><td>9</td><td>8</td></tr>" * 9))["records"], [])
+
+    def test_source_types_pins_and_forbidden_xml(self):
+        raw = zip_document(document())
+        good = g.probe(raw, SET, 17)["identity"]
+        self.assertEqual(g.probe(raw, SET, 17, pins={"document": DOC,
+                           "xml_sha256": good["xml_sha256"]})["identity"], good)
+        for set_id, version, pins in ((SET, 16, None), (GUID, 17, None), (SET, True, None),
+                                      (SET, 17, {"document": GUID}),
+                                      (SET, 17, {"zip_sha256": "d" * 64}),
+                                      (SET, 17, {"xml_sha256": "d" * 64})):
+            with self.assertRaises(ValueError):
+                g.probe(raw, set_id, version, pins=pins)
+        for data in (zip_document(document(), "../source.xml"),
+                     zip_document('<!DOCTYPE x [<!ENTITY x SYSTEM "file:///x">]>' + document()),
+                     zip_document(document(doc="00000000-0000-0000-0000-000000000000")),
+                     zip_document(document().replace("20230228", "20230229"))):
+            with self.assertRaises(ValueError):
+                g.probe(data, SET, 17)

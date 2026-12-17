@@ -1,0 +1,61 @@
+# Source-neutral SPL structure candidate
+
+**Freeze before reveal.** This branch adds a Python standard-library candidate
+and synthetic CI only. No target archive, real trial data, gold labels, or
+network fetch is used in this stage. The specific pilot, main and applications
+remain unchanged. The future benchmark must evaluate this immutable revision,
+not a copy edited after seeing targets.
+
+## Contract
+
+In the repository root, import `scripts.probe_spl_generic`. Call
+`probe(raw_zip, expected_set, expected_version, pins=None)`. The caller obtains
+ZIP bytes separately and is responsible for sandboxing, provenance and mandatory
+pins when benchmarking. This module has no URL, secrets, network interface or
+publication path. It checks direct namespaced document metadata and optionally
+pins the ZIP and XML SHA-256, document UUID and effective date. It reuses the
+bounded in-memory XML and ZIP primitives from the earlier pilot, which reject
+path traversal, duplicate members, oversize XML, malformed CRC, and DTDs.
+Unused image members are never decompressed or emitted.
+
+The result contains the six identity fields and zero or more records with exact
+source geometry:
+
+- `table` and `section` are global document-order 1-based ordinals. `text`
+  is the direct section-local text-block ordinal. `table_child` is the table's
+  immediate child ordinal of that block. A direct caption or an immediate
+  preceding “Table <number>” paragraph supplies an exact caption SHA-256
+  (SHA-256 of UTF-8 normalized visible text, case retained).
+- `endpoint_row` and `row` are 1-based in the body only; `cell` is the
+  physical cell index, `column` the logical starting column; `colspan` is
+  exactly the validated span. Lower and upper CI values are independent
+  decimal strings, with `bounds` physical/logical positions if they come
+  from separate, explicitly labelled columns. `ci_level` is non-null only
+  if explicit in the same metric label. There is no default confidence level.
+- The parser recognizes a small exact endpoint vocabulary and at most an
+  eight-row compatible endpoint band. An unrelated heading invalidates the
+  band. It abstains on irregular widths, rowspans, ambiguous headers and
+  unsupported/nested tables rather than trying to repair them.
+- `header_evidence` hashes only text in the overlapping header cell(s);
+  labels are whitespace-normalized, lowercased with Unicode casefold and
+  common dash variants normalized before SHA-256 over UTF-8. Two arm
+  columns do not prove ordered comparison. `contrast_order` reports
+  left/right header label digests only for an explicit matching-span
+  “A vs B” label. It does **not** prove the direction of the HR estimator.
+- `registry` requires one explicit NCT identifier in the same caption;
+  `population` and `hr_direction` are null, not inferred. No raw text is
+  returned. Output is structural evidence, not clinical advice.
+
+Use `match_gold(result, identity, expected_record)` only with independently
+established data. It accepts exactly one matching record in exactly the
+expected document/version/digests. Same HR printed in another document, row,
+table, endpoint, header or CI is rejected. The result is
+`match_structure_only` or `match_explicit_contrast`, not a blanket assertion
+about all clinical fields. A failure to parse is an abstention in a benchmark,
+not success on a known-answer case. Keep case-level failures and coverage.
+
+## Checks and rollback
+
+GitHub Actions runs only the exact five-file scope check and synthetic tests.
+No application/lint/full-suite/medical validation or benchmark was performed
+in Stage A. Keep the new branch unmerged; the original branch is unchanged.

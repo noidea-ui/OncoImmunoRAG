@@ -1,0 +1,16 @@
+{
+  "task": "T-spl-generic-candidate",
+  "goal": "Freeze source-neutral structural SPL extraction and strict independent-gold comparison before any held-out archive access.",
+  "allow": [
+    ".github/workflows/agent-spl-generic.yml",
+    "scripts/probe_spl_generic.py",
+    "tests/test_spl_generic.py",
+    "docs/spl-generic-candidate.md",
+    "docs/tasks/T-spl-generic-candidate.json"
+  ],
+  "base": "d7134a54c1f7efc57c6a8789d819487d58eceda6",
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-structure",
+  "goal": "Probe a single archived DailyMed SPL v46 in an isolated runner, checking source identity, named table isolation, HR cell spans and explicit footnote links only. No clinical inference or app integration.",
+  "allow": [
+    ".github/workflows/agent-spl-probe.yml",
+    "scripts/fetch_spl_archive.py",
+    "scripts/probe_spl_structure.py",
+    "tests/test_spl_structure.py",
+    "docs/spl-structure-pilot.md",
+    "docs/tasks/T-spl-structure.json"
+  ],
+  "base": "5f64fd4ba26a9696a510354082352d4e2f453380",
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

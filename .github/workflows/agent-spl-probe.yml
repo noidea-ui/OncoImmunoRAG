@@ -1,0 +1,66 @@
+name: Archived SPL structure (single-source diagnostic)
+on:
+  push:
+    branches: ['dot/spl-structure-pilot']
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      BASE_SHA: '5f64fd4ba26a9696a510354082352d4e2f453380'
+      ORDER: docs/tasks/T-spl-structure.json
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Require exactly six additions and passing synthetic checks
+        run: |
+          set -euo pipefail
+          python scripts/agent_check.py "$ORDER" --base "$BASE_SHA" \
+            --order-blob 6d8b6ac23a4b00df19e5ce0aea0cfa9bfcdd756d
+          python - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE_SHA"], "HEAD", "--"]).decode()
+          if len(paths) != 6 or sorted(delta.splitlines()) != sorted("A\t" + p for p in paths):
+              raise SystemExit("Require the six reviewed additions only")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_structure.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit(1)
+          PY
+      - name: Fetch only the fixed NLM archive
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/spl-probe"
+          timeout --kill-after=5s 110s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB scripts/fetch_spl_archive.py "$RUNNER_TEMP/spl-probe/archive.zip"
+      - name: Verify and probe with isolated network namespace
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-probe"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 120s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/probe_spl_structure.py" \
+            "$work/archive.zip" "$host_net"
+      - name: Remove ephemeral archive
+        if: always()
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-probe"
+          if test -d "$work"; then
+            rm -f -- "$work/archive.zip"
+            rmdir -- "$work"
+          fi

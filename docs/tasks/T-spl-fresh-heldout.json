@@ -1,0 +1,15 @@
+{
+  "task": "T-spl-fresh-heldout",
+  "base": "3467a6776b55f522f775a32088abe55111e7a960",
+  "goal": "Freeze full canonical predictions of the untouched candidate on two authorized unseen DailyMed archives before revealing independent gold. Then verify scoped source identity guards separately.",
+  "allow": [
+    ".github/workflows/agent-spl-fresh-heldout.yml",
+    "scripts/agent_spl_fresh_heldout.py",
+    "tests/fixtures/public-spl-fresh-heldout-inputs.json",
+    "docs/tasks/T-spl-fresh-heldout.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

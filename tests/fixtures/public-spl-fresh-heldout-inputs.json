@@ -1,0 +1,31 @@
+{
+  "gold_commitment": "984b55720435373c91d13ab18c5c21efb26e2f6de3760c5ee488c4d3a82169d0",
+  "sources": [
+    {
+      "id": "Y1",
+      "set_id": "aaeaef94-f3f5-4367-8ea2-b181d7be2da8",
+      "version": 28,
+      "archive_id": 972681
+    },
+    {
+      "id": "Y2",
+      "set_id": "741ff3e3-dc1a-45a6-84e5-2481b27131aa",
+      "version": 38,
+      "archive_id": 902357
+    }
+  ],
+  "older": [
+    {
+      "id": "O1",
+      "set_id": "aaeaef94-f3f5-4367-8ea2-b181d7be2da8",
+      "version": 27,
+      "archive_id": 930691
+    },
+    {
+      "id": "O2",
+      "set_id": "741ff3e3-dc1a-45a6-84e5-2481b27131aa",
+      "version": 37,
+      "archive_id": 875633
+    }
+  ]
+}

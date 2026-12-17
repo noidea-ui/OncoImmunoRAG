@@ -1,0 +1,88 @@
+name: Frozen SPL fresh held-out predictions
+on:
+  push:
+    branches: ['dot/spl-fresh-heldout']
+permissions:
+  contents: read
+jobs:
+  fresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BASE: '3467a6776b55f522f775a32088abe55111e7a960'
+      ORDER: 'docs/tasks/T-spl-fresh-heldout.json'
+      INPUTS: 'tests/fixtures/public-spl-fresh-heldout-inputs.json'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact four additions and byte-for-byte frozen candidate; run synthetic suite
+        run: |
+          set -euo pipefail
+          test "$(git hash-object "$INPUTS")" = "86344bf326faec1f27e0fcdf1e3217040db77ff8"
+          test "$(git hash-object scripts/probe_spl_generic.py)" = "7b780a740136107f478e38ba9633c3946a1e36d0"
+          test "$(git hash-object scripts/probe_spl_structure.py)" = "efd1d354f1d6725b1b30890c50c6f24356a129b9"
+          test "$(git hash-object scripts/agent_spl_heldout.py)" = "496310ce1e91da6b2d8bf5e0c9e38f8514cee419"
+          git diff --exit-code "$BASE" -- scripts/probe_spl_generic.py scripts/probe_spl_structure.py scripts/agent_spl_heldout.py
+          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "f5ecfecae304bc69c837e76abcab82dee1037ef5"
+          PYTHONPATH=tests python -B - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          from scripts import agent_spl_fresh_heldout as flow
+          from test_spl_generic import SET, GUID, document, zip_document
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE"], "HEAD", "--"]).decode()
+          if len(paths) != 4 or sorted(delta.splitlines()) != sorted("A\t" + p for p in paths):
+              raise SystemExit("Require the exact four reviewed additions")
+          flow.manifest(Path(os.environ["INPUTS"]))
+          synthetic = zip_document(document())
+          if not (flow.wrong_identity(synthetic, GUID, 17)
+                  and flow.wrong_identity(synthetic, SET, 16)
+                  and not flow.wrong_identity(synthetic, SET, 17)):
+              raise SystemExit("Synthetic source/version control failed")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_generic.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 14 or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit(1)
+          PY
+      - name: Fetch only four approved fixed archives into private runner temp
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/spl-fresh-heldout"
+          mkdir "$work"
+          for id in Y1 Y2 O1 O2; do
+            mkdir "$work/$id"
+            if ! timeout --kill-after=5s 55s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+              "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_fresh_heldout.py" \
+              download "$GITHUB_WORKSPACE/$INPUTS" "$work" "$id"; then
+              printf 'SPL_FRESH_FETCH %s runner_unavailable\n' "$id"
+            fi
+          done
+      - name: Publish unscored canonical predictions before identity guards, offline
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-fresh-heldout"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 150s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_fresh_heldout.py" \
+            predict "$GITHUB_WORKSPACE/$INPUTS" "$work" "$host_net"
+      - name: Remove ephemeral archives
+        if: always()
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-fresh-heldout"
+          for id in Y1 Y2 O1 O2; do
+            if test -d "$work/$id"; then
+              rm -f -- "$work/$id/archive.zip"
+              rmdir -- "$work/$id"
+            fi
+          done
+          if test -d "$work"; then rmdir -- "$work"; fi

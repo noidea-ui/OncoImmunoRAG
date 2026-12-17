@@ -240,7 +240,7 @@
       const scope = Object.fromEntries(Object.keys(FIELDS).map(k => [k, byId("scope-" + k).value]));
       current = review(catalog, mode, scope, input.value);
       byId("result-count").textContent = current.reports + " report(s) · " + current.locations
-        + " source location(s) · " + current.groups.length + " explicit registry family group(s)"
+        + " catalog entry/entries · " + current.groups.length + " explicit registry family group(s)"
         + (current.unboundReports ? " · " + current.unboundReports + " unbound report(s)" : "");
       const filtered = Object.entries(current.filters).map(([k, v]) => FIELDS[k] + ": " + v);
       if (current.keywordApplied) filtered.push("Literal search applied (text not retained in receipt)");
@@ -248,6 +248,8 @@
       byId("unresolved").replaceChildren();
       if (current.unknownExcluded) byId("unresolved").append(el("p", current.unknownExcluded
         + " source location(s) were excluded because at least one requested field was unverified."));
+      if (current.mismatchedExcluded) byId("unresolved").append(el("p", current.mismatchedExcluded
+        + " catalog entry/entries are outside the selected scope. A scope mismatch is not contradictory evidence."));
       rootResults.replaceChildren();
       for (const item of current.groups) {
         rootResults.append(group(item.nct, item.reports + " report(s) in one trial family",
@@ -288,7 +290,6 @@
       doc.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     setMode(mode);
-    }
   }
 
   const api = {FIELDS, options, review, contrast, makeReceipt, sourceURL};

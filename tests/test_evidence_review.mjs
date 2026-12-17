@@ -139,11 +139,12 @@ if (process.env.EVIDENCE_CHROME) {
         await new Promise(resolve => setTimeout(resolve, 70));
       }
       assert.equal(await evaluate("document.querySelectorAll('[data-location]').length"), 5);
-      assert.match(await evaluate("document.querySelector('#result-count').textContent"), /4 report/);
+      assert.match(await evaluate("document.querySelector('#result-count').textContent"), /4 report.*5 catalog/);
       await evaluate("document.querySelector('[value=demo-a1-overall]').click(); document.querySelector('[value=demo-a2-overall]').click()");
       assert.match(await evaluate("document.querySelector('#compare-content').textContent"), /Same registered trial/);
       await evaluate("document.querySelector('#scope-comparator').value='Example comparator B'; document.querySelector('button[type=submit]').click()");
       assert.match(await evaluate("document.querySelector('#unresolved').textContent"), /1 source location/);
+      assert.match(await evaluate("document.querySelector('#unresolved').textContent"), /not contradictory evidence/);
       await evaluate("document.querySelector('#scope-population').value='Marker-positive subgroup';document.querySelector('#scope-endpoint').value='Overall survival';document.querySelector('button[type=submit]').click()");
       assert.match(await evaluate("document.querySelector('.empty').textContent"), /No catalog entries match/);
       await evaluate("document.querySelector('#reset').click(); document.querySelector('input[value=public]').click()");

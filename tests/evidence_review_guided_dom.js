@@ -27,6 +27,12 @@
     check(article?.getAttribute("aria-label")?.includes("not a figure link"), "accessible fallback label");
     check(matched.textContent.includes("Find Figure 3 in the paper, then check Figure 3B (With liver metastases; Overall survival). No verified direct figure or panel link."), "correct figure and panel label");
     check(id("handoff-text").value.includes("Figure 3B") && id("handoff-text").value.includes("With liver metastases"),"handoff panel");
+    for (const [field,evt] of [["guided-query","input"],["keyword","input"],["scope-population","change"]]) {
+      id(field).value=field==="scope-population"?"Without liver metastases":"edited";
+      id(field).dispatchEvent(new Event(evt,{bubbles:true}));
+      check(!id("handoff-text").value && id("export").disabled,"dirty "+field);
+      id("reset").click(); submit("EV-302 有肝转移 OS");
+    }
     submit("EV-302 无肝转移 PFS"); check(id("handoff-text").value.includes("Figure 3C") && !id("handoff-text").value.includes("Figure 3B"),"handoff refreshed"); check(locs()==="ev302-f3c","negative PFS");
     submit("EV-302 2025"); check(!locs() && id("export").disabled,"publication not cutoff");
     submit("EV-302 OS cutoff:2023-08-08"); check(locs()==="ev302-f3b,ev302-f3d","explicit cutoff");

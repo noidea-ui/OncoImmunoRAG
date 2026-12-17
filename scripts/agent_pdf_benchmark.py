@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sys
 import time
 from pathlib import Path
@@ -166,8 +167,8 @@ def run(directory: Path, manifest: dict[str, str], host_net: str, head: str) -> 
     actual_net = os.readlink("/proc/self/ns/net")
     if not re.fullmatch(r"net:\[[0-9]+\]", host_net) or actual_net == host_net:
         raise BenchmarkError("compute not moved to an isolated network namespace")
-    if len(Path("/proc/net/route").read_text(encoding="ascii").splitlines()) != 1:
-        raise BenchmarkError("isolated compute has an IPv4 route")
+    if any(name != "lo" for _, name in socket.if_nameindex()):
+        raise BenchmarkError("isolated compute has a non-loopback network interface")
     if re.fullmatch(r"[0-9a-f]{40}", head) is None:
         raise BenchmarkError("invalid run revision")
     records = [{"kind": "protocol", "schema": 1, "extractor_commit": BASE, "run_commit": head,

@@ -1,0 +1,57 @@
+{
+  "known_publication_observations": [
+    {
+      "nct": "NCT04223856",
+      "pmid": "38446675"
+    },
+    {
+      "nct": "NCT02632409",
+      "pmid": "34077643"
+    }
+  ],
+  "offline_smoke": {
+    "nct": "NCT04223856",
+    "response": {
+      "protocolSection": {
+        "identificationModule": {
+          "nctId": "NCT04223856"
+        },
+        "statusModule": {
+          "lastUpdatePostDateStruct": {
+            "date": "2020-02-29"
+          }
+        },
+        "referencesModule": {
+          "references": [
+            {
+              "pmid": "990000001",
+              "type": "RESULT",
+              "citation": "Synthetic text; never surfaced"
+            },
+            {
+              "pmid": "990000001",
+              "type": "DERIVED",
+              "retractions": [
+                {
+                  "pmid": "990000004",
+                  "source": "Synthetic source"
+                }
+              ]
+            },
+            {
+              "pmid": "990000002",
+              "type": "BACKGROUND"
+            },
+            {
+              "citation": "Synthetic text-only reference"
+            }
+          ]
+        }
+      }
+    },
+    "expected_pmids": [
+      "990000001",
+      "990000002"
+    ]
+  }
+}

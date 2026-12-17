@@ -1,0 +1,47 @@
+name: Evidence registry reference pilot
+
+on:
+  push:
+    branches:
+      - dot/evidence-registry-discovery
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-registry-pilot
+  cancel-in-progress: false
+
+jobs:
+  registry-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout the exact pushed commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enforce branch, base, and six add-only paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/dot/evidence-registry-discovery
+          base=8aef012d4fa0e8c06cf02ddf5080baab241cd8b2
+          git merge-base --is-ancestor "$base" HEAD
+          diff -u <(printf '%s\t%s\n' \
+            A .github/workflows/evidence-registry-pilot.yml \
+            A docs/evidence-registry-pilot.md \
+            A scripts/agent_evidence_registry_pilot.py \
+            A scripts/evidence_registry_discovery.py \
+            A tests/fixtures/evidence_registry_pilot.json \
+            A tests/test_evidence_registry_discovery.py | LC_ALL=C sort) \
+            <(git diff --name-status --no-renames "$base" HEAD | LC_ALL=C sort)
+      - name: Unit tests and synthetic offline smoke
+        run: |
+          python3 -m unittest discover -s tests -p test_evidence_registry_discovery.py -v
+          python3 scripts/agent_evidence_registry_pilot.py
+      - name: Run two fixed public registry requests and print only sanitized summaries
+        run: python3 scripts/agent_evidence_registry_pilot.py --live

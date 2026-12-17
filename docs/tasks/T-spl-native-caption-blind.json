@@ -1,0 +1,15 @@
+{
+  "task": "T-spl-native-caption-blind",
+  "base": "b65cdf598bd80537ca14f0a4d64be08153c7fabb",
+  "goal": "Compare two unchanged, commit-pinned native table-to-registry binders on the same fresh archived public bytes. Freeze complete scalar outputs before independent scoring. No source prose, numeric claims or gold.",
+  "allow": [
+    ".github/workflows/agent-spl-native-caption-blind.yml",
+    "docs/tasks/T-spl-native-caption-blind.json",
+    "scripts/agent_spl_native_caption_blind.py",
+    "tests/fixtures/public-spl-native-caption-blind.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

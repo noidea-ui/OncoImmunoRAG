@@ -200,6 +200,22 @@
       "query": "EV-302 的论文发我。",
       "judgement": "underspecified",
       "pmid": null
+    },
+    {
+      "id": "U05",
+      "language": "en",
+      "challenge": "conflicting explicit report identifiers",
+      "query": "Find a single report matching PMID 39393026 and DOI 10.1056/NEJMoa2312117.",
+      "judgement": "absent",
+      "pmid": null
+    },
+    {
+      "id": "X01",
+      "language": "zh",
+      "challenge": "unsupported analysis-cutoff axis, not issue year",
+      "query": "找 CheckMate 274 数据截止日在 2025 年的分析，不是 2025 年的出版卷期。",
+      "judgement": "unsupported",
+      "pmid": null
     }
   ]
 }

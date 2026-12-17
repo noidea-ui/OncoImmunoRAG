@@ -59,3 +59,16 @@ not success on a known-answer case. Keep case-level failures and coverage.
 GitHub Actions runs only the exact five-file scope check and synthetic tests.
 No application/lint/full-suite/medical validation or benchmark was performed
 in Stage A. Keep the new branch unmerged; the original branch is unchanged.
+
+## Open-development repair after blind scoring
+
+The original blind parser and its scores remain at the earlier SHA. This branch
+does **not** resolve the original blind miss rate: the two exact same archives
+have now been seen and are used for open-development replay only; their ZIP/XML
+hashes and document UUIDs must match the original run 50036246723. The scoped
+change permits only the observed two-layer 3-column header geometry and an
+explicit CI-qualified median row that preserves an already recognised,
+compatible endpoint. Group headers are geometry only; inspect leaf hashes
+without inventing comparator direction or population. A median row never opens
+a new band and never resets its age. No trial IDs or new endpoint aliases are
+added. A fresh disjoint holdout is required before making a generalization claim.

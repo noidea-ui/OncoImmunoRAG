@@ -129,6 +129,46 @@ class Generic(unittest.TestCase):
             "<tr><td>Median</td><td>9</td><td>8</td></tr>",
             "<tr><td>Median</td><td>9</td><td>8</td></tr>" * 9))["records"], [])
 
+    def test_exact_two_level_header(self):
+        base_header = '<tr><th/><th colspan="2">Study groups</th></tr>'
+        table = TABLE.replace("<thead>", "<thead>" + base_header)
+        old, new = evidence(extract()), evidence(extract(table))
+        self.assertEqual(new["header_evidence"], old["header_evidence"])
+        self.assertEqual((new["row"], new["column"], new["colspan"]), (3, 2, 2))
+        self.assertIsNone(new["population"])
+        self.assertIsNone(new["contrast_order"])
+        for a, b in (('colspan="2">Study groups', 'colspan="3">Study groups'),
+                     ('<th>Red group</th>', '<th>Blue group</th>'),
+                     ('<th>Red group</th>', '<th/>'),
+                     ('<th>Red group</th>', '<th rowspan="2">Red group</th>'),
+                     ('<th>Red group</th>', ''),
+                     ('Study groups', 'Blue group vs Red group'),
+                     ('Study groups', 'Blue group'),
+                     ('Study groups', ''),
+                     ('<th/><th colspan="2">Study', '<th>Conflicting outcome</th>'
+                                                     '<th colspan="2">Study')):
+            modified = table
+            if a.startswith('<th/><th colspan='):
+                modified = modified.replace('<tr><th/><th>Blue', '<tr><th>Endpoint</th><th>Blue')
+            self.assertEqual(extract(modified.replace(a, b))["records"], [], (a, b))
+
+    def test_ci_median_keeps_only_live_same_endpoint(self):
+        t = TABLE.replace("<td>Median</td>", "<td>Median, months (95% CI)</td>")
+        self.assertEqual(evidence(extract(t))["endpoint_row"], 1)
+        for label in ("Median (95% CI), months", "Median EFS in months (95% CI)",
+                      "Median event-free survival (months) (95% confidence interval)"):
+            self.assertEqual(evidence(extract(TABLE.replace("Median", label)))["endpoint"], "EFS")
+        for label in ("Median OS, months (95% CI)", "Median subgroup, months (95% CI)",
+                      "Median EFS, fortnights (95% CI)", "Median EFS, months",
+                      "Median (95% CI), months subgroup"):
+            self.assertEqual(extract(TABLE.replace("Median", label))["records"], [], label)
+        ownerless = t.replace("Event-Free Survival", "not an endpoint")
+        self.assertEqual(extract(ownerless)["records"], [])
+        row = "<tr><td>Median, months (95% CI)</td><td>9</td><td>8</td></tr>"
+        self.assertEqual(extract(t.replace(row, row * 8))["records"], [])
+        self.assertEqual(extract(t.replace(row, "<tr><td>Conflicting group</td><td/>"
+                                                "<td/></tr>" + row))["records"], [])
+
     def test_source_types_pins_and_forbidden_xml(self):
         raw = zip_document(document())
         good = g.probe(raw, SET, 17)["identity"]

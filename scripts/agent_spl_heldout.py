@@ -1,4 +1,4 @@
-"""Runner only: fixed archive downloads and an isolated scalar prediction log."""
+"""Open-development replay on the exact two previously observed archives."""
 
 from __future__ import annotations
 
@@ -14,6 +14,18 @@ from pathlib import Path
 
 ARCHIVE_LIMIT = 32 * 1024 * 1024
 PREDICTION_LIMIT = 512 * 1024
+REPLAY_PINS = {
+    "X1": {
+        "zip_sha256": "020d45aec6e15d38d00ba1f3ecb2cdb8eafb398baff86f6ee64f43150e46ffae",
+        "xml_sha256": "203ed69f797ee24717646a67c28a6546db63f0a3aecbfffa758fe957388da51d",
+        "document": "2085d741-19ba-4115-bbe9-0debac82c204"
+    },
+    "X2": {
+        "zip_sha256": "635c67c4e5d2f858e44033b24bb5da354dffb24e6e116d17ee1e0dad8c0d50af",
+        "xml_sha256": "f53fbb3eff2c6f17b3e4e0c5c15a0d7c023ab22e8f73326bb91531269a3d31c2",
+        "document": "024fbfcd-06aa-44d2-ae90-1aa59f65425c"
+    }
+}
 HOST = "https://dailymed.nlm.nih.gov/dailymed/"
 MANIFEST_CONTRACT = {"gold_commitment":"f101cf3c0686f8a66f5650ad5ab0106c2af3c8e5c6e295607b060bdbfef9f0fd","sources":[{"id":"X1","set_id":"57a597d2-03f0-472e-b148-016d7169169d","version":20,"archive_id":970201},{"id":"X2","set_id":"4347ae1f-d397-4f18-8b70-03897e1c054a","version":24,"archive_id":982073}]}
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -142,7 +154,7 @@ def validate_record(record: dict, keys: set[str]) -> None:
 
 def candidates(source: dict, folder: Path, extractor) -> list[dict]:
     info = {"type": "source", "id": source["id"], "expected_set": source["set_id"],
-            "expected_version": source["version"], "fingerprint": "observed"}
+            "expected_version": source["version"], "fingerprint": "matched_prior_open_development"}
     path = folder / "archive.zip"
     if not path.is_file():
         return [dict(info, status="unavailable", reason="download_unavailable", count=0)]
@@ -151,9 +163,11 @@ def candidates(source: dict, folder: Path, extractor) -> list[dict]:
         if path.stat().st_size > ARCHIVE_LIMIT:
             raise ValueError("archive_size_or_type")
         raw = path.read_bytes()
-        identity, _ = extractor.archive_identity(raw, source["set_id"], source["version"])
+        identity, _ = extractor.archive_identity(raw, source["set_id"], source["version"],
+                                                 pins=REPLAY_PINS[source["id"]])
         validate_identity(identity, extractor.IDENTITY_KEYS, source)
-        result = extractor.probe(raw, source["set_id"], source["version"])
+        result = extractor.probe(raw, source["set_id"], source["version"],
+                                                 pins=REPLAY_PINS[source["id"]])
         if result["identity"] != identity:
             raise ValueError("identity_schema")
         records = result["records"]
@@ -202,9 +216,13 @@ def predict(manifest: dict, work: Path, host_net: str, commit: str) -> None:
         line = canonical(row)
         fingerprint.update(line)
         print("SPL_JSONL " + line.decode("ascii"), end="")
-    summary = {"frozen_extractor": commit, "gold_commitment": manifest["gold_commitment"],
+    summary = {"extractor_revision": commit, "evaluation": "OPEN_DEVELOPMENT_REPLAY",
+               "archive_reference_run": 50036246723,
+               "gold_commitment": manifest["gold_commitment"],
                "rows": len(rows), "sha256": fingerprint.hexdigest(), "isolated": True}
     print("SPL_SUMMARY " + canonical(summary).decode("ascii"), end="")
+    if any(r["type"] == "source" and r["status"] in ("unavailable", "rejected") for r in rows):
+        raise SystemExit("open_replay_source_unavailable_or_rejected")
 
 
 if __name__ == "__main__":

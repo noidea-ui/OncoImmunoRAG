@@ -169,6 +169,26 @@ def _registry(caption: str) -> str | None:
     return mentions[0] if len(mentions) == 1 and len(caption) <= 500 else None
 
 
+def _leaf_header(upper: list, lower: list) -> list | None:
+    """Two rows only: a grouped upper cell and two distinct leaf arm columns."""
+    top, leaves = _grid(upper[0]), _grid(lower[0])
+    if not (top and leaves and [s for _, s, _ in top] == [1, 2]
+            and [s for _, s, _ in leaves] == [1, 1, 1]):
+        return None
+    group = _label(top[1][2])
+    a, b = (_label(cell) for _, _, cell in leaves[1:])
+    if (not all(0 < len(label) <= LABEL_LIMIT for label in (group, a, b)) or a == b
+            or any(METRIC.fullmatch(label) or _endpoint(label) for label in (a, b))
+            or re.search(r"\b(?:vs|versus|compared with|compared to)\b", group)
+            or any(re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", group)
+                   for label in (a, b))):
+        return None
+    upper_lead, lower_lead = _label(top[0][2]), _label(leaves[0][2])
+    if upper_lead and lower_lead and upper_lead != lower_lead:
+        return None
+    return leaves
+
+
 def _layout(table: Node) -> tuple[list, list] | None:
     heads = table.findall(NS + "thead")
     bodies = table.findall(NS + "tbody")
@@ -181,13 +201,35 @@ def _layout(table: Node) -> tuple[list, list] | None:
     header = heads[0].findall(NS + "tr") if heads else []
     if not header and rows and all(c.tag == NS + "th" for c in rows[0]):
         header, rows = rows[:1], rows[1:]
-    if len(header) != 1 or not (0 < len(rows) <= MAX_ROWS):
+    if not (0 < len(rows) <= MAX_ROWS):
         return None
-    h = _grid(header[0])
+    if len(header) == 1:
+        h = _grid(header[0])
+    elif len(header) == 2 and heads and len(bodies) == 1:
+        h = _leaf_header(header[:1], header[1:])
+    else:
+        return None
     grids = [_grid(row) for row in rows]
     if h is None or any(g is None or _geometry(g) != _geometry(h) for g in grids):
         return None
     return h, grids
+
+
+TIME_UNIT = r"(?:days|weeks|months|years)"
+CONFIDENCE = r"\([1-9][0-9](?:\.[0-9]+)?\s*%\s*(?:ci|confidence interval)\)"
+UNIT_PART = rf"(?:,\s*{TIME_UNIT}|\s+(?:in\s+)?{TIME_UNIT}|\s*\({TIME_UNIT}\))"
+MEDIAN_DETAIL = re.compile(
+    rf"^median(?:\s+(?P<owner>[^,()]+?))?"
+    rf"(?:{UNIT_PART}\s*{CONFIDENCE}|\s*{CONFIDENCE}{UNIT_PART})$"
+)
+
+
+def _preserves_median(label: str, live_endpoint: str | None) -> bool:
+    """A measure row may retain an existing band; it can never open a band."""
+    if live_endpoint is None:
+        return False
+    m = MEDIAN_DETAIL.fullmatch(label)
+    return bool(m and (not m["owner"] or _endpoint(m["owner"].strip()) == live_endpoint))
 
 
 def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
@@ -243,10 +285,11 @@ def _extract(table: Node, locator: dict, caption: str) -> list[dict]:
             if value:
                 found.append(_record(heads, locator, caption, endpoint, idx, idx, j, col, span,
                                      value, level, locations))
-        elif not endpoint and not metric and not re.fullmatch(
-            r"(?:number of )?(?:events|deaths)(?:\s*\(%\))?|"
-            r"median(?:, months)?|\(95%\s*ci\)|p[- ]value", label,
-        ):
+        elif (not endpoint and not metric and not _preserves_median(label, band)
+              and not re.fullmatch(
+                  r"(?:number of )?(?:events|deaths)(?:\s*\(%\))?|"
+                  r"median(?:, months)?|\(95%\s*ci\)|p[- ]value", label,
+              )):
             band, label_row = None, None
     return found
 

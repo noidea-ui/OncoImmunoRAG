@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-header-band-fix",
+  "base": "39937e667d0470375ee3d943dd35a34e1673f554",
+  "goal": "Implement exact two-layer leaf headers and CI median band preservation with an open-development replay of the two byte-pinned archives only.",
+  "allow": [
+    ".github/workflows/agent-spl-heldout.yml",
+    "scripts/probe_spl_generic.py",
+    "tests/test_spl_generic.py",
+    "scripts/agent_spl_heldout.py",
+    "docs/spl-generic-candidate.md",
+    "docs/tasks/T-spl-header-band-fix.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

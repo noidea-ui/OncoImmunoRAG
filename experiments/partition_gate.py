@@ -53,9 +53,10 @@ def verify(allow, rows, reserve=None):
 def main(args):
     try:
         if len(args) not in (3,5): raise ValueError()
-        a=read(args[0],args[1]); rows=read(args[2])
+        a=read(args[0],args[1])
         r=read(args[3],args[4]) if len(args)==5 else None
-        if len(args)==5 and r is None: raise ValueError()
+        if len(args)==5 and (not isinstance(r,dict) or not re.fullmatch('[0-9a-f]{64}',str(r.get('inventory_sha256','')))): raise ValueError()
+        rows=read(args[2],r['inventory_sha256'] if r is not None else None)
         ok=verify(a,rows,r)
     except (ValueError,OSError,TypeError):
         ok=False

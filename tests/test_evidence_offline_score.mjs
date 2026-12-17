@@ -3,8 +3,8 @@ import {test} from "node:test";
 import {lockPredictions,score,sha256} from "../evaluation/offline_score.mjs";
 const bytes=o=>Buffer.from(JSON.stringify(o));
 const build=(edit=()=>{})=>{
-  const task=(id)=>({id,required_scope:["cutoff","cohort","boundary"]});
-  const document=(document_id,anchors)=>({document_id,anchors});
+  const task=(id)=>({id,query_packet_sha256:sha256(Buffer.from(id)),required_scope:["cutoff","cohort","boundary"]});
+  const document=(document_id,anchors)=>({document_id,source_snapshot_sha256:sha256(Buffer.from(document_id)),anchors});
   const m={schema:"oe-offline-manifest-v1",benchmark_id:"synthetic-v1",k:2,
     documents:[document("d1",["p1","p2","p3"]),document("d2",["p1"]),document("d3",[])],
     tasks:["hit","mixed","unlisted","no-answer","unresolved","recall-miss","wrong-report"].map(task)};

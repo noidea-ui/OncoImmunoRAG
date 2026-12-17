@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-ownerless-median",
+  "base": "c5b5ea687176dd26dac8631488f3685668e8ec15",
+  "goal": "First verify the same pinned archives and exact baseline failure for the ownerless median; replay the tiny ordered-match correction only if that hypothesis is proved.",
+  "allow": [
+    ".github/workflows/agent-spl-heldout.yml",
+    "scripts/probe_spl_generic.py",
+    "tests/test_spl_generic.py",
+    "docs/spl-generic-candidate.md",
+    "docs/tasks/T-spl-ownerless-median.json",
+    "scripts/agent_spl_ownerless_check.py"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

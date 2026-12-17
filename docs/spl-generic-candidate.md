@@ -72,3 +72,13 @@ compatible endpoint. Group headers are geometry only; inspect leaf hashes
 without inventing comparator direction or population. A median row never opens
 a new band and never resets its age. No trial IDs or new endpoint aliases are
 added. A fresh disjoint holdout is required before making a generalization claim.
+
+### Ownerless median disambiguation, still open development
+
+The second repair only distinguishes a fully consumed ownerless measurement
+suffix (for example, a preposition followed by an allowed unit and explicit
+CI) from an explicit recognized endpoint name. It preserves an existing band
+without opening or extending it. Before replay, the isolated prerequisite checks
+the previously committed parser on byte-identical archives, confirms prior
+prediction digest and checks the reported row grammar and geometry. It logs only
+booleans and refuses replay if the hypothesis fails. This is not a new holdout.

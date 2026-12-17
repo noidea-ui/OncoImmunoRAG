@@ -169,6 +169,21 @@ class Generic(unittest.TestCase):
         self.assertEqual(extract(t.replace(row, "<tr><td>Conflicting group</td><td/>"
                                                 "<td/></tr>" + row))["records"], [])
 
+    def test_ownerless_before_named_median(self):
+        label = "median in months (95% ci)"
+        self.assertTrue(g._preserves_median(label, "PFS"))
+        self.assertFalse(g._preserves_median(label, None))
+        self.assertTrue(g._preserves_median("median pfs in months (95% ci)", "PFS"))
+        for bad in ("median time in months (95% ci)", "median os in months (95% ci)",
+                    "median in years (95% ci) from diagnosis", "median in days (95%)",
+                    "median in minutes (95% ci)"):
+            self.assertFalse(g._preserves_median(bad, "PFS"), bad)
+        row = "<tr><td>Median in months (95% CI)</td><td>9</td><td>8</td></tr>"
+        t = TABLE.replace("<tr><td>Median</td><td>9</td><td>8</td></tr>", row)
+        self.assertEqual(evidence(extract(t))["endpoint"], "EFS")
+        self.assertEqual(extract(t.replace("Event-Free Survival", "Other"))["records"], [])
+        self.assertEqual(extract(t.replace(row, row * 8))["records"], [])
+
     def test_source_types_pins_and_forbidden_xml(self):
         raw = zip_document(document())
         good = g.probe(raw, SET, 17)["identity"]

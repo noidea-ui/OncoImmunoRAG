@@ -218,6 +218,9 @@ def _layout(table: Node) -> tuple[list, list] | None:
 TIME_UNIT = r"(?:days|weeks|months|years)"
 CONFIDENCE = r"\([1-9][0-9](?:\.[0-9]+)?\s*%\s*(?:ci|confidence interval)\)"
 UNIT_PART = rf"(?:,\s*{TIME_UNIT}|\s+(?:in\s+)?{TIME_UNIT}|\s*\({TIME_UNIT}\))"
+MEDIAN_WITHOUT_OWNER = re.compile(
+    rf"^median(?:{UNIT_PART}\s*{CONFIDENCE}|\s*{CONFIDENCE}{UNIT_PART})$"
+)
 MEDIAN_DETAIL = re.compile(
     rf"^median(?:\s+(?P<owner>[^,()]+?))?"
     rf"(?:{UNIT_PART}\s*{CONFIDENCE}|\s*{CONFIDENCE}{UNIT_PART})$"
@@ -228,8 +231,10 @@ def _preserves_median(label: str, live_endpoint: str | None) -> bool:
     """A measure row may retain an existing band; it can never open a band."""
     if live_endpoint is None:
         return False
+    if MEDIAN_WITHOUT_OWNER.fullmatch(label):
+        return True
     m = MEDIAN_DETAIL.fullmatch(label)
-    return bool(m and (not m["owner"] or _endpoint(m["owner"].strip()) == live_endpoint))
+    return bool(m and m["owner"] and _endpoint(m["owner"].strip()) == live_endpoint)
 
 
 def _extract(table: Node, locator: dict, caption: str) -> list[dict]:

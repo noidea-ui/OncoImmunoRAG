@@ -1,0 +1,79 @@
+name: Frozen blind native SPL trial links
+on:
+  push:
+    branches: ['dot/spl-native-link-heldout']
+permissions:
+  contents: read
+jobs:
+  blind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      BASE: '0191f219c76947591f5250a6014c5e521a697cc5'
+      ORDER: 'docs/tasks/T-spl-native-blind.json'
+      MANIFEST: 'tests/fixtures/public-spl-native-blind.json'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify the exact four additions and frozen dependencies; run offline tests
+        run: |
+          set -euo pipefail
+          test "$(git hash-object "$MANIFEST")" = "c23d4cc5a2e497721fa5e61a12a5c5d9fdffcf12"
+          test "$(git hash-object scripts/spl_native_trial_link.py)" = "d605a7337755bb6bc5b8a9e2201540371e4c3583"
+          test "$(git hash-object scripts/probe_spl_generic.py)" = "7b780a740136107f478e38ba9633c3946a1e36d0"
+          test "$(git hash-object scripts/agent_spl_heldout.py)" = "496310ce1e91da6b2d8bf5e0c9e38f8514cee419"
+          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "52f9e8ab89ab75e5b21b374ded07d8c25b046bfd"
+          python -B - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          from scripts.agent_spl_native_blind import checked, manifest
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE"], "HEAD", "--"]).decode()
+          assert len(paths) == 4 and sorted(delta.splitlines()) == sorted("A\t" + p for p in paths)
+          manifest(Path(os.environ["MANIFEST"]))
+          row = dict(table=1, section=1, text=1, table_child=1, printed_table=1,
+                     status="abstain", caption_sha256="0"*64, reason="unapproved_caption_grammar")
+          assert checked(row) == row
+          for bad in (dict(row, unexpected="not_public"), dict(row, reason="not_public"), dict(row, table=0)):
+              try: checked(bad)
+              except ValueError: pass
+              else: raise SystemExit("output schema did not reject invalid row")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_native_trial_link.py")
+          result = unittest.TextTestRunner().run(suite)
+          if not result.testsRun or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit("synthetic controls failed")
+          PY
+      - name: Download one version-locked archive into private temporary storage
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/spl-native-blind"
+          mkdir "$work"
+          timeout --kill-after=5s 65s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_native_blind.py" \
+            download "$GITHUB_WORKSPACE/$MANIFEST" "$work"
+      - name: Publish all scalar binder predictions and freeze before reveal, no network
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-native-blind"
+          host="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 150s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_native_blind.py" \
+            predict "$GITHUB_WORKSPACE/$MANIFEST" "$work" "$host"
+      - name: Remove ephemeral archive even on failure
+        if: always()
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-native-blind"
+          if test -d "$work"; then
+            rm -f -- "$work/archive.zip"
+            rmdir -- "$work"
+          fi

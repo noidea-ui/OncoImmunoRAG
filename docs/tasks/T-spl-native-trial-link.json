@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-native-trial-link",
+  "base": "e6c92118462a3e12a0a53c97bf4931f30ace4ff4",
+  "goal": "Check exact native NCT-to-table linking after independent replay of an existing pinned public archive, without changing extraction or product behavior.",
+  "allow": [
+    ".github/workflows/agent-spl-native-trial-link.yml",
+    "scripts/spl_native_trial_link.py",
+    "scripts/agent_spl_trial_link.py",
+    "tests/test_spl_native_trial_link.py",
+    "docs/spl-native-trial-link.md",
+    "docs/tasks/T-spl-native-trial-link.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

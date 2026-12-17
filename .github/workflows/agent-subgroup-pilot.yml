@@ -1,0 +1,41 @@
+name: Agent subgroup baseline pilot
+on:
+  push:
+    branches: ['dot/subgroup-regression-pilot']
+
+permissions:
+  contents: read
+
+jobs:
+  scope-and-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check committed scope against reviewed base and work order
+        run: >-
+          python scripts/agent_check.py docs/tasks/T-subgroup-pilot.json
+          --base 21b231646ed3bb296d31e4a822ca5233c3d5eaab
+          --order-blob a74d97bccfc144575789e8b25ffe91d7525688cd
+      - name: Verify the harness and reproduce the known subgroup gap (not a fix)
+        env:
+          PYTHONPATH: src:tests
+        run: |
+          python - <<'PY'
+          import unittest
+          suite = unittest.TestSuite()
+          for name in ("test_agent_check", "test_agent_evidence", "test_agent_subgroup_pilot"):
+              tests = unittest.defaultTestLoader.loadTestsFromName(name)
+              if not tests.countTestCases():
+                  raise SystemExit(f"No tests found: {name}")
+              suite.addTests(tests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          passed = result.wasSuccessful() and not result.skipped and not result.expectedFailures
+          raise SystemExit(0 if passed else 1)
+          PY

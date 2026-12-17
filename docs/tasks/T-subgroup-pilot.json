@@ -1,0 +1,14 @@
+{
+  "task": "T-subgroup-pilot",
+  "goal": "Reproduce exactly one known same-document wrong-subgroup gap in the current file-level verifier, alongside matched and cross-document controls. This does not fix the gap.",
+  "base": "21b231646ed3bb296d31e4a822ca5233c3d5eaab",
+  "allow": [
+    "docs/tasks/T-subgroup-pilot.json",
+    "tests/test_agent_subgroup_pilot.py",
+    ".github/workflows/agent-subgroup-pilot.yml"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

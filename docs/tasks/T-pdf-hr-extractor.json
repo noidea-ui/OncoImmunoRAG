@@ -1,0 +1,16 @@
+{
+  "task": "T-pdf-hr-extractor",
+  "goal": "Freeze a generic conservative born-digital PDF scalar HR extractor, using synthetic tests only before blind evaluation.",
+  "base": "05858bc8259617b3325a3219cbfe5987cce4affb",
+  "allow": [
+    "scripts/pdf_hr_extract.py",
+    "tests/test_agent_pdf_hr_extract.py",
+    "docs/pdf-hr-extractor.md",
+    "docs/tasks/T-pdf-hr-extractor.json",
+    ".github/workflows/agent-pdf-hr-extractor.yml"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

@@ -1,0 +1,46 @@
+name: PDF HR extractor candidate freeze
+on:
+  push:
+    branches: ['dot/pdf-hr-extractor-candidate']
+
+permissions:
+  contents: read
+
+jobs:
+  scope-and-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check committed scope against reviewed base and work order
+        run: >-
+          python scripts/agent_check.py docs/tasks/T-pdf-hr-extractor.json
+          --base 05858bc8259617b3325a3219cbfe5987cce4affb
+          --order-blob 424d4877580a8d72ff261a3223ade01f920266eb
+      - name: Validate generic extractor on synthetic inputs
+        env:
+          PYTHONPATH: src:tests
+        run: |
+          python - <<'PY'
+          import unittest
+          modules = (
+              "test_agent_check", "test_agent_evidence",
+              "test_agent_subgroup_pilot", "test_agent_evidence_matcher",
+              "test_agent_pdf_hr_extract",
+          )
+          suite = unittest.TestSuite()
+          for name in modules:
+              tests = unittest.defaultTestLoader.loadTestsFromName(name)
+              if not tests.countTestCases():
+                  raise SystemExit(f"No tests found: {name}")
+              suite.addTests(tests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          passed = result.wasSuccessful() and not result.skipped and not result.expectedFailures
+          raise SystemExit(0 if passed else 1)
+          PY

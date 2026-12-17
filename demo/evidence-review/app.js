@@ -247,7 +247,7 @@
       byId("active-scope").textContent = filtered.length ? filtered.join(" · ") : "No filters selected";
       byId("unresolved").replaceChildren();
       if (current.unknownExcluded) byId("unresolved").append(el("p", current.unknownExcluded
-        + " source location(s) were excluded because at least one requested field was unverified."));
+        + " catalog entry/entries were excluded because at least one requested field was unverified."));
       if (current.mismatchedExcluded) byId("unresolved").append(el("p", current.mismatchedExcluded
         + " catalog entry/entries are outside the selected scope. A scope mismatch is not contradictory evidence."));
       rootResults.replaceChildren();

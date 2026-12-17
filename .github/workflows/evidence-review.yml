@@ -37,17 +37,11 @@ jobs:
           testdir="$(mktemp -d "$RUNNER_TEMP/oe-review.XXXXXXXX")"
           trap 'rm -rf -- "$testdir"' EXIT
           host="$(readlink /proc/self/ns/net)"
-          sudo -n timeout --kill-after=5s 110s unshare --net \
-            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$testdir" \
-            PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$chrome" \
-            EVIDENCE_CHROME_PROFILE="$testdir/chrome" "$node_bin" -e '
-            const fs = require("node:fs");
-            const net = require("node:os").networkInterfaces();
-            if (fs.readlinkSync("/proc/self/ns/net") === process.argv[1]
-                || Object.keys(net).some(name => name !== "lo") || process.getuid() === 0)
-              process.exit(1);' "$host"
           if test -z "$chrome"; then echo "BROWSER_SMOKE SKIPPED: No preinstalled Chrome/Chromium"; fi
-          sudo -n timeout --kill-after=5s 110s unshare --net \
-            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$testdir" \
-            PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$chrome" \
-            EVIDENCE_CHROME_PROFILE="$testdir/chrome" "$node_bin" --test tests/test_evidence_review.mjs
+          sudo -n timeout --kill-after=5s 110s unshare --net bash -euc '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups -- env -i \
+              HOME="$3" PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$4" \
+              EVIDENCE_CHROME_PROFILE="$3/chrome" EVIDENCE_NET_HOST="$5" \
+              "$6" --test tests/test_evidence_review.mjs
+          ' bash "$(id -u)" "$(id -g)" "$testdir" "$chrome" "$host" "$node_bin"

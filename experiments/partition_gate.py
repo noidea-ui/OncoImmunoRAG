@@ -11,7 +11,11 @@ def read(path, pin=None):
     raw = Path(path).read_bytes()
     if pin is not None and hashlib.sha256(raw).hexdigest() != pin:
         raise ValueError()
-    return json.loads(raw)
+    def distinct(pairs):
+        obj=dict(pairs)
+        if len(obj)!=len(pairs): raise ValueError()
+        return obj
+    return json.loads(raw,object_pairs_hook=distinct)
 
 def token(x):
     return type(x) is str and x and x.strip() == x

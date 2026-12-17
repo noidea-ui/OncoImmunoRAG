@@ -478,6 +478,12 @@
     for (const radio of doc.querySelectorAll("input[name=mode]")) {
       radio.addEventListener("change", () => { if (radio.checked) setMode(radio.value); });
     }
+    function invalidate() {
+      hand.value=""; label.hidden=true; byId("export").disabled=true;
+      byId("guide-status").textContent="检索条件已修改；请重新提交后再交接或导出。";
+    }
+    form.addEventListener("input", invalidate);
+    form.addEventListener("change", invalidate);
     form.addEventListener("submit", e => { e.preventDefault(); run(); });
     byId("reset").addEventListener("click", () => { input.value = ""; guidedInput.value = ""; populate(); run(); });
     byId("clear-compare").addEventListener("click", () => {
@@ -485,6 +491,7 @@
       rootResults.querySelector("input[type=checkbox]")?.focus();
     });
     byId("export").addEventListener("click", () => {
+      if (byId("export").disabled) return;
       const receipt = makeReceipt(catalog, current);
       const url = URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2) + "\n"], {type: "application/json"}));
       const link = el("a"); link.href = url; link.download = "evidence-review-receipt.json";

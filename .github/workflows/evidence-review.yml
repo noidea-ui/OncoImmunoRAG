@@ -1,7 +1,7 @@
-name: Offline trial-family overlap audit checks
+name: Offline public bibliography development replay
 on:
   push:
-    branches: ['dot/evidence-review-overlap-audit']
+    branches: ['dot/evidence-review-metadata-discovery']
 permissions:
   contents: read
 jobs:
@@ -9,28 +9,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: 'f000b41c31ca18ff36dc6b94491ddde196c3e2c1'
+      PARENT: '0d70456a84684132677fbb807a553418c663ab63'
+      LOCK: '19fd108a38b250e62e09e41bce9faa74d915e0bb'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only overlap audit, tests and documentation
+      - name: Require only bibliography files and unchanged lock
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$PARENT" HEAD
+          git merge-base --is-ancestor "$PARENT" "$LOCK"
+          git merge-base --is-ancestor "$LOCK" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
-          A	docs/evidence-review-overlap-audit.md
-          A	evaluation/family_overlap_audit.mjs
-          A	tests/test_family_overlap_audit.mjs
+          A	docs/evidence-review-metadata-discovery.md
+          A	evaluation/bibliographic_discovery.mjs
+          A	evaluation/bibliographic_discovery_lock.json
+          A	tests/test_bibliographic_discovery.mjs
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
-      - name: Verify fictional overlap checks and replay original regressions
+          git diff --exit-code "$LOCK" HEAD -- evaluation/bibliographic_discovery_lock.json
+      - name: Verify bibliographic axes, candidate sharing and official metadata replay
         run: |
           set -euo pipefail
           node_bin="$(command -v node)"
           host="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 110s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_NET_HOST="$host" \
-            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs tests/test_evidence_offline_score.mjs tests/test_family_overlap_audit.mjs; "$1" evaluation/evidence_review_benchmark.mjs' bash "$node_bin"
+            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs tests/test_evidence_offline_score.mjs tests/test_family_overlap_audit.mjs tests/test_bibliographic_discovery.mjs; "$1" evaluation/bibliographic_discovery.mjs' bash "$node_bin"

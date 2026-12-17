@@ -15,10 +15,29 @@ LOCATOR = ("table", "section", "text", "table_child", "caption_sha256")
 NUMBERED = re.compile(r"^table\s+([1-9][0-9]{0,3})(?![\w-])", re.I)
 CAPTION = re.compile(
     r"^table\s+([1-9][0-9]{0,3})\s*:?\s+efficacy results\s+"
-    r"(?:[-‐‑–—]\s+|(?:from|in)\s+)([a-z][a-z0-9-]{1,39})"
+    r"(?:[-‐‑–—]\s+|(?:from|in)\s+)([a-z][a-z0-9]*(?:-[a-z0-9]+)*)"
     r"(?:\s*\((?:investigator assessment|bicr-assessed|"
     r"[a-z]{2,8}-positive status,\s+investigator assessment)\))?$", re.I,
 )
+# Explicit native caption alternatives. This changes neither the legacy grammar
+# nor the local trial/reference checks.
+SAFE_TRIAL_TOKEN = r"([a-z][a-z0-9-]{1,39})"
+CAPTION_NATIVE_EFFICACY = re.compile(
+    r"^table\s+([1-9][0-9]{0,3})[.:]\s+(?:summary of\s+)?efficacy results\s+"
+    r"(?:in|from)\s+" + SAFE_TRIAL_TOKEN
+    + r"(?:\s+\(intent-to-treat (?:population|analysis)\))?$", re.I | re.ASCII,
+)
+CAPTION_NATIVE_RADIOGRAPHIC = re.compile(
+    r"^table\s+([1-9][0-9]{0,3})[.:]\s+radiographic progression-free survival "
+    r"of patients in\s+" + SAFE_TRIAL_TOKEN + r"$", re.I | re.ASCII,
+)
+
+
+def _caption_match(text: str) -> re.Match | None:
+    return (CAPTION.fullmatch(text) or CAPTION_NATIVE_EFFICACY.fullmatch(text)
+            or CAPTION_NATIVE_RADIOGRAPHIC.fullmatch(text))
+
+
 REGISTRY = re.compile(r"(?<![a-z0-9])NCT[0-9]{8}(?![a-z0-9])", re.I)
 TABLE_REF = re.compile(r"(?<![\w-])table\s+([0-9][a-z0-9-]*)(?![\w-])", re.I)
 INTRO = re.compile(
@@ -103,7 +122,7 @@ def _bind(root: archive.Node, identity: dict) -> dict:
                 if counts[number] != 1:
                     outcomes.append(dict(loc, status="abstain", reason="duplicate_native_table_number"))
                     continue
-                caption = CAPTION.fullmatch(cap)
+                caption = _caption_match(cap)
                 if not caption or not _allowed_text(captions[0]):
                     outcomes.append(dict(loc, status="abstain", reason="unapproved_caption_grammar"))
                     continue

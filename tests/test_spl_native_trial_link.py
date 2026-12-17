@@ -74,3 +74,37 @@ class NativeLinks(unittest.TestCase):
         for key in ("table", "section", "text", "table_child", "caption_sha256"):
             self.assertEqual(link.attach(dict(parsed, records=[dict(record, **{key: -1})]), s), [])
         self.assertEqual(link.attach(dict(parsed, identity={"set_id": "foreign"}), s), [])
+
+    def test_explicit_native_caption_variants(self):
+        for cap in (
+            "Table 20: Summary of Efficacy Results in SAMPLE-2",
+            "Table 20. Efficacy Results from SAMPLE-2 (Intent-to-Treat Population)",
+            "Table 20: Summary of Efficacy Results in SAMPLE-2 (Intent-to-Treat Analysis)",
+            "Table 20. Radiographic Progression-free Survival of Patients in SAMPLE-2",
+        ):
+            with self.subTest(cap=cap):
+                row = ROW.replace(CAP, cap)
+                item = native(A + R + row)["tables"][0]
+                self.assertEqual(item["status"], "linked")
+                self.assertEqual(item["native_registry"], "NCT11111111")
+                for bad in (R.replace("20", "20A"), R.replace("20", "21"),
+                            R + R, R.replace("20", "20 and Table 21")):
+                    self.assertEqual(native(A + bad + row)["tables"][0]["status"], "abstain")
+                self.assertEqual(native(A + A + R + row)["tables"][0]["status"], "abstain")
+                self.assertEqual(native(A.replace("SAMPLE-2", "FOREIGN-2") + R + row)["tables"][0]["status"],
+                                 "abstain")
+                self.assertEqual(native(A + R + row + A + R + row)["tables"][1]["status"], "abstain")
+
+    def test_native_variants_never_strip_or_accept_extra_caption_text(self):
+        for cap in (
+            "Table 20 Summary of Efficacy Results in SAMPLE-2",
+            "Table 20: Summary of Efficacy Results in SAMPLE-2 (Subgroup Analysis)",
+            "Table 20: Efficacy Results in SAMPLE-2 and FOREIGN-2",
+            "Table 20: Radiographic Progression-free Survival of Patients in SAMPLE-2 Results",
+            "Table 20: Radiographic Progression-free Survival of Patients in SAMPLE-2 (Intent-to-Treat Analysis)",
+            "Table 20: Efficacy Results in SAMPLE-2.",
+            "Table 20: Summary of Efficacy Results in SAMPLE-2/FOREIGN",
+        ):
+            with self.subTest(cap=cap):
+                self.assertEqual(native(A + R + ROW.replace(CAP, cap))["tables"][0]["reason"],
+                                 "unapproved_caption_grammar")

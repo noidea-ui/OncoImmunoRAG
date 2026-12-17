@@ -8,11 +8,11 @@ from scripts import fetch_spl_archive as fetch
 from scripts import probe_spl_structure as p
 
 TITLE = "<paragraph>Table 33: Efficacy Results from IMpower133</paragraph>"
-TABLE = """<table><thead><tr><th/><th>TECENTRIQ with Carboplatin and Etoposide N=12</th>
-<th>Placebo with Carboplatin and Etoposide N=14</th></tr></thead><tbody>
-<tr><td colspan="3">OS</td></tr>
+TABLE = """<table><thead><tr><th/><th>TECENTRIQ with Carboplatin and Etoposide</th>
+<th>Placebo with Carboplatin and Etoposide</th></tr></thead><tbody>
+<tr><td>OS</td><td>N=12</td><td>N=14</td></tr>
 <tr><td>Hazard Ratio<footnote ID="a">dummy</footnote></td><td colspan="2">0.13</td></tr>
-<tr><td colspan="3">PFS</td></tr>
+<tr><td>PFS</td><td>N=12</td><td>N=14</td></tr>
 <tr><td>HR<footnoteRef IDREF="a"/></td><td colspan="2">0.54</td></tr>
 </tbody></table>"""
 XML = f"""<?xml-stylesheet type="text/xsl" href="ignored.xsl"?>
@@ -35,7 +35,7 @@ class Synthetic(unittest.TestCase):
         root = p.parse(p.xml_member(archive("file.xml", "unread.png")))
         self.assertEqual(p.metadata(root)["version"], 46)
         result = p.probe(root)
-        self.assertEqual(result["arm_n"], [12, 14])
+        self.assertEqual(result["arm_n"]["OS"], [12, 14])
         self.assertEqual(result["rows"]["OS"]["scalar"], "0.13")
         self.assertEqual(result["rows"]["PFS"]["colspan"], "2")
         self.assertEqual([r["kind"] for r in result["notes"]], ["inline", "ref"])
@@ -75,6 +75,18 @@ class Synthetic(unittest.TestCase):
                               ('IDREF="a"', ""), ('ID="a"', "")]:
             with self.assertRaises(p.Stop):
                 p.probe(p.parse(XML.replace(before, after, 1).encode()))
+
+    def test_anonymous_inline_is_never_a_reference(self):
+        data = XML.replace("0.13", "0.13<footnote>other</footnote>", 1)
+        notes = p.probe(p.parse(data.encode()))["notes"]
+        self.assertEqual(notes[1]["kind"], "inline_no_id")
+        self.assertNotIn("target", notes[1])
+        self.assertEqual(notes[2]["target"], notes[0]["pos"])
+
+    def test_duplicate_ref_in_one_cell(self):
+        ref = '<footnoteRef IDREF="a"/>'
+        with self.assertRaises(p.Stop):
+            p.probe(p.parse(XML.replace(ref, ref + ref).encode()))
 
     def test_unapproved_redirect(self):
         for url in (fetch.HOST + "latest", fetch.URLS[0] + "&new=1", "http://example.org"):

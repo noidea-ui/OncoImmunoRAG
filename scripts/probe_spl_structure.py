@@ -155,14 +155,27 @@ def links(root: Node, t: Node) -> list:
             ids[e.get("ID")].append(e)
     local = set(t.iter(NS + "footnote"))
     out = []
+    positions = {node: pos for pos, node in enumerate(t.iter(), 1)}
+    owners = {el: (row, col)
+              for row, tr in enumerate(t.findall(NS + "tbody/" + NS + "tr"), 1)
+              for col, cell in enumerate(cells(tr), 1) for el in cell.iter()}
+    refs = set()
     for pos, node in enumerate(t.iter(), 1):
         if node.tag not in (NS + "footnote", NS + "footnoteRef"):
             continue
         direct = node.tag == NS + "footnote"
         key = node.get("ID" if direct else "IDREF", "")
+        owner = owners.get(node)
+        if direct and "ID" not in node.attrib:
+            out.append(dict(pos=pos, kind="inline_no_id", cell=owner, id=None))
+            continue
         require(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,79}", key), "missing_note_id")
         require(len(ids[key]) == 1 and ids[key][0] in local, "nonunique_or_foreign_target")
-        out.append(dict(pos=pos, kind="inline" if direct else "ref", id=key))
+        if not direct:
+            require((owner, key) not in refs, "duplicate_ref_in_cell")
+            refs.add((owner, key))
+        out.append(dict(pos=pos, kind="inline" if direct else "ref", id=key, cell=owner,
+                        target=positions[ids[key][0]]))
     return out
 
 
@@ -178,26 +191,30 @@ def hr_rows(t: Node) -> dict:
     require(len(headers) == 1 and body, "header_or_body")
     h = cells(headers[0])
     require(len(h) == 3 and all(c.get("colspan", "1") == "1" for c in h), "column_count")
-    sizes = []
     for arm, node in zip(("tecentriq", "placebo"), h[1:], strict=True):
         label = visible(node).lower()
-        match = re.fullmatch(arm + r" with carboplatin and etoposide \(?\s*n\s*=\s*"
-                             r"([1-9][0-9]{0,4})\s*\)?", label)
-        require(match, "arm_header")
-        sizes.append(int(match[1]))
+        require(label == arm + " with carboplatin and etoposide", "arm_header")
     endpoint = None
+    sizes = {}
+    owner = None
     results = {}
     seen = set()
     for pos, row in enumerate(body, 1):
         cs = cells(row)
         name = visible(cs[0]).lower()
-        block = re.fullmatch(r"(os|pfs|overall survival|progression[- ]free survival)"
-                             r"(?: \((?:os|pfs)\))?", name)
+        block = re.fullmatch(r"(os|pfs|overall survival|progression[-‐‑ ]free survival)", name)
         if block:
             endpoint = "OS" if block[1].startswith("o") else "PFS"
-            require(endpoint not in seen and len(cs) == 1 and cs[0].get("colspan") == "3",
+            require(endpoint not in seen and len(cs) == 3
+                    and all(c.get("colspan", "1") == "1" for c in cs),
                     "ambiguous_endpoint")
             seen.add(endpoint)
+            owner = pos
+            sizes[endpoint] = []
+            for c in cs[1:]:
+                n = re.fullmatch(r"\(?\s*[nN]\s*=\s*([1-9][0-9]{0,4})\s*\)?", visible(c))
+                require(n, "sample_size")
+                sizes[endpoint].append(int(n[1]))
         elif "hazard ratio" in name or re.search(r"\bhr\b", name):
             require(re.fullmatch(r"(?:hazard ratio|hr)(?:\s*\(95%\s*ci\))?", name), "hr_label")
             require(endpoint and endpoint not in results and len(cs) == 2
@@ -206,9 +223,10 @@ def hr_rows(t: Node) -> dict:
             value = re.fullmatch(r"([0-9]{1,3}\.[0-9]{1,5})(?:\s*\([0-9., –-]+\))?",
                                  visible(cs[1]))
             require(value, "hr_scalar")
-            results[endpoint] = dict(row=pos, cell=2, colspan=cs[1].get("colspan"),
+            results[endpoint] = dict(endpoint_row=owner, row=pos, cell=2,
+                                     colspan=cs[1].get("colspan"),
                                      scalar=value[1])
-        elif len(cs) == 1:
+        elif len(cs) == 1 or any(re.match(r"(?i)^\(?n\s*=", visible(c)) for c in cs[1:]):
             endpoint = None
     require(set(results) == {"OS", "PFS"}, "endpoint_coverage")
     return dict(header_columns=[2, 3], arm_n=sizes, rows=results)
@@ -227,35 +245,14 @@ def main(path: Path, host: str) -> None:
             and {n for _, n in socket.if_nameindex()} == {"lo"}, "network_isolation")
     require(path.stat().st_size <= 32 * MIB, "archive_size")
     raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == PINS["zip_sha256"], "zip_pin")
     data = xml_member(raw)
+    require(hashlib.sha256(data).hexdigest() == PINS["xml_sha256"], "xml_pin")
     root = parse(data)
     identity = dict(**metadata(root), xml_sha256=hashlib.sha256(data).hexdigest(),
                     zip_sha256=hashlib.sha256(raw).hexdigest())
-    print(json.dumps(dict(identity=identity, isolated=True, pinned=PINS is not None)))
-    if PINS is not None:
-        require(PINS == identity, "pin_mismatch")
-    target = tables(root)[33][3]
-    for i, el in enumerate(target.iter(), 1):
-        if el.tag in (NS + "footnote", NS + "footnoteRef"):
-            vals = {k: v if re.fullmatch(r"[a-zA-Z0-9._:#-]{1,120}", v) else "invalid"
-                    for k, v in el.attrib.items() if k.lower() in ("id", "idref")}
-            print("note_id", i, el.tag == NS + "footnote", len(el.attrib), vals)
-    for part in ("thead", "tbody", "tfoot"):
-        for i, row in enumerate(target.findall(NS + part + "/" + NS + "tr"), 1):
-            flags = []
-            for c in row:
-                v = visible(c).lower()
-                keys = ("tecentriq", "placebo", "with", "carboplatin", "and", "etoposide",
-                        "overall survival", "os", "progression", "pfs", "hazard", "ratio",
-                        "hr", "95", "ci", "median", "n", "events", "recist", "investigator")
-                flags.append([c.get("colspan", "-"), c.get("rowspan", "-"),
-                              [j for j, k in enumerate(keys) if re.search(r"\b"+k+r"\b", v)],
-                              re.findall(r"\b[0-9]+(?:\.[0-9]+)?\b", v)[:6]])
-            print("geometry", part, i, flags)
-    try:
-        print("candidate_rows", hr_rows(target))
-    except Stop as exc:
-        print("row_stop", str(exc))
+    require(PINS == identity, "pin_mismatch")
+    print(json.dumps(dict(identity=identity, isolated=True, pinned=True)))
     print(json.dumps(probe(root), sort_keys=True))
 
 

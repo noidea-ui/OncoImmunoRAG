@@ -25,3 +25,13 @@ should fail rather than guess. This cannot establish FDA PDF equivalence,
 cross-label accuracy, independent validation or any downstream performance gain.
 
 Rollback: leave this unmerged branch unused. No dependencies or baseline files changed.
+
+Discovery run 50033669387 identified version 46 (effective 20261013).
+Run 50033860445 reproduced both hashes, document UUID and date. It revealed
+the distinction between anonymous inline notes and referenced definitions,
+and endpoint-specific sample sizes in the body rather than in the arm headers.
+Both discovery runs stopped, not accepted as passes. The pins now apply before
+ZIP member access, before parsing and to all four header fields. Anonymous notes
+are only recorded at their own cell, never promoted into IDREF targets. Repeated
+references across cells are valid; duplicate targets or duplicate references in
+one cell fail. These are development data, not a blinded evaluation.

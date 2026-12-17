@@ -110,3 +110,10 @@ test("CLI consumes two separate synthetic manifests without printing raw identif
     assert.ok(!fail.stderr.includes("PRIVATE_VALUE"));
   } finally {rmSync(temp,{recursive:true,force:true});}
 });
+
+test("limits returned paths without hiding total matches",()=>{
+  const all=Array.from({length:31},(_,j)=>row("fake-record-"+j,"used",[nct(101)]));
+  const result=run([candidate("many",[nct(101)])],[slot("development",all),slot("index"),slot("qa")]).results[0];
+  assert.equal(result.known.length,25);
+  assert.equal(result.match_counts.known,31);
+});

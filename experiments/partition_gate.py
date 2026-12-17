@@ -4,7 +4,7 @@ not proof that all historical data were enumerated. No registry IDs are printed.
 CLI: python partition_gate.py allow.json allow_sha inventory.json [registry.json registry_sha]
 Input files must be validated against independent source records by their owner.
 """
-import hashlib, json, sys
+import hashlib, json, sys, re
 from pathlib import Path
 
 def read(path, pin=None):
@@ -17,7 +17,7 @@ def token(x):
     return type(x) is str and x and x.strip() == x
 
 def verify(allow, rows, reserve=None):
-    if not isinstance(allow,dict) or not allow or not all(token(k) and token(v) for k,v in allow.items()):
+    if not isinstance(allow,dict) or not allow or not all(token(k) and isinstance(v,dict) and isinstance(v.get('families'),list) and v['families'] and all(token(f) for f in v['families']) and len(set(v['families']))==len(v['families']) and re.fullmatch('[0-9a-f]{64}',str(v.get('sha256',''))) for k,v in allow.items()):
         return False
     if not isinstance(rows,dict) or rows.get('complete') is not True:
         return False
@@ -37,11 +37,12 @@ def verify(allow, rows, reserve=None):
     used=False
     for row in items:
         if not isinstance(row,dict): return False
-        source,family,role=(row.get(k) for k in ('source','family','role'))
-        if not token(source) or not token(family): return False
+        source,fs,role=(row.get(k) for k in ('source','families','role'))
+        if not token(source) or not isinstance(fs,list) or not fs or not all(token(f) for f in fs) or len(set(fs))!=len(fs): return False
         if role=='citation_only': continue
-        if role!='used' or allow.get(source)!=family: return False
-        if reserve is not None and (family not in aliases or aliases[family] in held): return False
+        if role!='used' or source not in allow or set(fs)!=set(allow[source]['families']): return False
+        if not token(row.get('path')) or hashlib.sha256(Path(row['path']).read_bytes()).hexdigest()!=allow[source]['sha256']: return False
+        if reserve is not None and any(f not in aliases or aliases[f] in held for f in fs): return False
         used=True
     return used
 

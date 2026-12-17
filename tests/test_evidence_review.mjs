@@ -239,3 +239,5 @@ test("related bibliography is suppressed for unbound intent, conflict, unknown w
   const tampered={...catalog,public:catalog.public.map(r=>({...r,url:r.url+"#untrusted"}))};
   assert.equal(app.review(tampered,"public",{},"","CheckMate 274 PFS").related,null);
 });
+
+test("unscoped public results never generate a single-result handoff", () => { assert.equal(app.handoff(catalog,app.review(catalog,"public")),""); });

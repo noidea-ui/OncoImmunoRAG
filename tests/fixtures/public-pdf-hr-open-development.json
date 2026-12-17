@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "baseline_run": 50012682402,
+  "baseline_exact": 0,
+  "reference_commitment_sha256": "a0e1e2fd9b85709cfb7ec7d17d5a24f04ec057452e42821a2e51c475e5b7bb6b",
+  "inputs": {
+    "A": {
+      "sha256": "fcb79140950c7c7634db5ae8945435de0c9c20b32508e113da981f9a9c00984c",
+      "pages": [
+        139,
+        148
+      ]
+    },
+    "B": {
+      "sha256": "550f2e5e64792ec0cfd54b477014e22f1bd743d52034e164491927ae44f28c64",
+      "pages": [
+        104,
+        105
+      ]
+    }
+  },
+  "positives": [
+    {
+      "id": "A-OS",
+      "document": "A",
+      "page": 139,
+      "table": "69",
+      "arm": "shared",
+      "endpoint": "os",
+      "assessment": null,
+      "hr": "0.78",
+      "ci_low": "0.63",
+      "ci_high": "0.96",
+      "trial": "CHECKMATE-901",
+      "trial_id": "NCT03036098",
+      "population": null,
+      "comparison": null,
+      "analysis_time": null
+    },
+    {
+      "id": "A-PFS",
+      "document": "A",
+      "page": 139,
+      "table": "69",
+      "arm": "shared",
+      "endpoint": "pfs",
+      "assessment": "bicr",
+      "hr": "0.72",
+      "ci_low": "0.59",
+      "ci_high": "0.88",
+      "trial": "CHECKMATE-901",
+      "trial_id": "NCT03036098",
+      "population": null,
+      "comparison": null,
+      "analysis_time": null
+    },
+    {
+      "id": "B-OS-LOW",
+      "document": "B",
+      "page": 105,
+      "table": "66",
+      "arm": "dose-2mg-kg-q3w",
+      "endpoint": "os",
+      "assessment": null,
+      "hr": "0.71",
+      "ci_low": "0.58",
+      "ci_high": "0.88",
+      "trial": "KEYNOTE-010",
+      "trial_id": "NCT01905657",
+      "population": "tps-ge-1",
+      "comparison": "pembrolizumab>docetaxel",
+      "analysis_time": null
+    },
+    {
+      "id": "B-OS-HIGH",
+      "document": "B",
+      "page": 105,
+      "table": "66",
+      "arm": "dose-10mg-kg-q3w",
+      "endpoint": "os",
+      "assessment": null,
+      "hr": "0.61",
+      "ci_low": "0.49",
+      "ci_high": "0.75",
+      "trial": "KEYNOTE-010",
+      "trial_id": "NCT01905657",
+      "population": "tps-ge-1",
+      "comparison": "pembrolizumab>docetaxel",
+      "analysis_time": null
+    }
+  ],
+  "negatives": [
+    {
+      "id": "A-WRONG-TRIAL",
+      "target_id": "A-OS",
+      "document": "A",
+      "page": 148,
+      "table": "74",
+      "endpoint": "os",
+      "hr": "0.78",
+      "ci_low": "0.65",
+      "ci_high": "0.95",
+      "trial": "CHECKMATE-648"
+    },
+    {
+      "id": "B-WRONG-POP",
+      "target_id": "B-OS-LOW",
+      "document": "B",
+      "page": 104,
+      "table": "65",
+      "endpoint": "os",
+      "arm": "dose-2mg-kg-q3w",
+      "population": "tps-ge-50"
+    }
+  ]
+}

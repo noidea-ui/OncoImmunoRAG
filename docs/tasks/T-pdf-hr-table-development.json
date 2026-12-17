@@ -1,0 +1,18 @@
+{
+  "task": "T-pdf-hr-table-development",
+  "goal": "Develop an opt-in geometric HR cell extractor and measure it in FDA windows selected by the revealed reference. Never emit publication text or change application code.",
+  "base": "88a4e0973e8aa59ff31a55357962324c23eebd89",
+  "allow": [
+    "scripts/pdf_hr_table_extract.py",
+    "tests/test_agent_pdf_hr_table_extract.py",
+    "scripts/agent_pdf_hr_table_development.py",
+    "tests/fixtures/public-pdf-hr-open-development.json",
+    "docs/tasks/T-pdf-hr-table-development.json",
+    ".github/workflows/agent-pdf-hr-table-development.yml",
+    "docs/pdf-hr-table-development.md"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

@@ -1,0 +1,98 @@
+"""Synthetic tests for cell geometry and conservative semantic attribution."""
+
+import unittest
+
+from scripts.pdf_hr_table_extract import Cell, parse_table, values
+
+
+def cell(x0, y0, x1, y1, text):
+    return Cell((x0, y0, x1, y1), text)
+
+
+def row(y, a, b, c, d="--"):
+    return [cell(0, y, 80, y + 10, a), cell(80, y, 160, y + 10, b),
+            cell(160, y, 240, y + 10, c), cell(240, y, 320, y + 10, d)]
+
+
+def headers():
+    return row(0, "Endpoint", "Drug A\n2 mg/kg\nevery 3 weeks\nn=20",
+               "Drug A\n10 mg/kg\nevery 3 weeks\nn=19", "Drug B\n75 mg/m2\nq3w\nn=18")
+
+
+CAPTION = "Table 6: all randomized patients (TPS ≥1%) in EXAMPLE-123"
+CONTEXT = "EXAMPLE-123 (NCT00000000); PFS was assessed by BICR."
+
+
+class TableExtractorTests(unittest.TestCase):
+    def parse(self, cells, caption=CAPTION, context=CONTEXT, foot=""):
+        return parse_table(cells, (0, 0, 320, 100), "test-doc", 12, "6", caption, context, foot)
+
+    def test_explicit_multiline_dose_columns_and_comparator(self):
+        rows = self.parse(
+            headers() + row(20, "OS", "", "", "") + row(
+                30, "Hazard Ratio (95% CI)", "0.68\n(0.50, 0.90)", "0.59 (0.40, 0.82)"
+            ),
+            foot="Hazard ratio (Drug A compared to Drug B) from a model",
+        )
+        self.assertEqual([(r["arm"], r["hr"]) for r in rows], [
+            ("dose-2mg-kg-q3w", "0.68"), ("dose-10mg-kg-q3w", "0.59"),
+        ])
+        for r in rows:
+            self.assertEqual(r["comparison"], "drug-a>drug-b")
+            self.assertEqual((r["trial_id"], r["population"]), ("NCT00000000", "tps-ge-1"))
+            self.assertIsNone(r["analysis_time"])
+        swapped = self.parse(headers() + row(20, "OS", "", "", "") + row(
+            30, "HR", "0.59 (0.40, 0.82)", "0.68 (0.50, 0.90)"
+        ))
+        self.assertEqual([(r["arm"], r["hr"]) for r in swapped], [
+            ("dose-2mg-kg-q3w", "0.59"), ("dose-10mg-kg-q3w", "0.68"),
+        ])
+
+    def test_single_value_spanning_both_arms_is_shared(self):
+        cells = [cell(0, 0, 80, 10, ""), cell(80, 0, 160, 10, "A combination\n(n=30)"),
+                 cell(160, 0, 320, 10, "B comparison\n(n=30)"),
+                 cell(0, 20, 320, 30, "Progression-free Survival (PFS)"),
+                 cell(0, 30, 80, 50, "Hazard ratio\n(95% CI)"),
+                 cell(80, 30, 320, 50, "0.74\n(0.51, 0.88)")]
+        rows = self.parse(cells)
+        self.assertEqual([(r["arm"], r["endpoint"], r["assessment"]) for r in rows],
+                         [("shared", "pfs", "bicr")])
+        self.assertIsNone(rows[0]["comparison"])
+
+    def test_same_hr_keeps_distinct_anchors(self):
+        rows = self.parse(headers() + row(20, "OS", "", "", "") +
+                          row(30, "HR", "0.67 (0.40, 0.90)", "0.67 (0.50, 0.91)"))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["hr"], rows[1]["hr"])
+        self.assertNotEqual(rows[0]["bbox"], rows[1]["bbox"])
+        self.assertTrue(all(r["comparison"] is None for r in rows))
+
+    def test_unqualified_and_partial_spans_not_assigned(self):
+        base = headers() + row(20, "OS", "", "", "") + [cell(0, 30, 80, 40, "HR")]
+        self.assertEqual(self.parse(base + [cell(120, 30, 190, 40, "0.60 (0.35, 0.95)")]), [])
+        unchecked = base[:1] + base[4:] + [cell(80, 30, 160, 40, "0.60 (0.35, 0.95)")]
+        self.assertEqual(self.parse(unchecked), [])
+
+    def test_vertical_wrap_and_no_carry_from_other_metrics(self):
+        cells = headers() + row(20, "OS", "", "", "") + [
+            cell(0, 30, 80, 55, "HR"), cell(80, 30, 160, 42, "0.74"),
+            cell(80, 42, 160, 55, "(0.51, 0.88)"),
+        ] + row(56, "Median", "0.82 (0.6, 0.9)", "0.78 (0.4, 0.9)")
+        self.assertEqual([(r["arm"], r["hr"], r["bbox"][3]) for r in self.parse(cells)],
+                         [("dose-2mg-kg-q3w", "0.74", 55)])
+        self.assertEqual(self.parse(headers() + row(30, "HR", "0.74 (0.5, 0.9)", "-")), [])
+
+    def test_caption_context_not_borrowed_from_other_trial(self):
+        rows = self.parse(
+            headers() + row(20, "OS", "", "", "") + row(30, "HR", "0.70 (0.5, 0.9)", "-"),
+            caption="Table 6: subgroup at TPS ≥50% in SECOND-234", context=CONTEXT,
+        )
+        self.assertEqual(rows[0]["trial"], "SECOND-234")
+        self.assertIsNone(rows[0]["trial_id"])
+        self.assertEqual(rows[0]["population"], "tps-ge-50")
+
+    def test_strict_value_syntax(self):
+        self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))
+        for raw in ("nan (0.1, 0.9)", "0.6 (0.7, 0.9)", "0.0 (0.0, 0.9)", "0.5 (0.2, 0.6)%"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(values(raw))

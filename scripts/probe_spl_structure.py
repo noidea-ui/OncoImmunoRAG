@@ -116,10 +116,16 @@ def metadata(root: Node) -> dict:
 
 def visible(node: Node) -> str:
     pieces = [node.text or ""]
-    for child in node:
-        if child.tag not in (NS + "footnote", NS + "footnoteRef"):
+    notes = (NS + "footnote", NS + "footnoteRef")
+    for i, child in enumerate(node):
+        if child.tag not in notes:
             pieces.append(visible(child))
-        pieces.append(child.tail or "")
+        tail = child.tail or ""
+        # Ignore only punctuation separating two explicit adjacent XML note elements.
+        if (tail.strip() == "," and child.tag in notes
+                and i + 1 < len(node) and node[i + 1].tag in notes):
+            continue
+        pieces.append(tail)
     return " ".join(" ".join(pieces).split())
 
 
@@ -253,7 +259,17 @@ def main(path: Path, host: str) -> None:
                     zip_sha256=hashlib.sha256(raw).hexdigest())
     require(PINS == identity, "pin_mismatch")
     print(json.dumps(dict(identity=identity, isolated=True, pinned=True)))
-    print(json.dumps(probe(root), sort_keys=True))
+    target = tables(root)[33][3]
+    print(json.dumps(dict(notes=links(root, target)), sort_keys=True))
+    for i, row in enumerate(target.findall(NS + "tbody/" + NS + "tr"), 1):
+        cs = cells(row)
+        name = visible(cs[0]).lower()
+        if name.startswith(("overall survival", "progression", "hazard")):
+            print("heading_check", i, len(cs), len(name), name.endswith(","),
+                  [c.get("colspan", "-") for c in cs])
+    result = probe(root)
+    result.pop("notes")
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

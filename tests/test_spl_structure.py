@@ -88,6 +88,14 @@ class Synthetic(unittest.TestCase):
         with self.assertRaises(p.Stop):
             p.probe(p.parse(XML.replace(ref, ref + ref).encode()))
 
+    def test_endpoint_note_separator_only(self):
+        value = ('Progression-Free Survival<footnote ID="p">one</footnote>,'
+                 '<footnote ID="q">two</footnote>')
+        data = XML.replace("PFS", value, 1)
+        self.assertEqual(p.probe(p.parse(data.encode()))["rows"]["PFS"]["scalar"], "0.54")
+        with self.assertRaises(p.Stop):
+            p.probe(p.parse(XML.replace("PFS", "PFS,", 1).encode()))
+
     def test_unapproved_redirect(self):
         for url in (fetch.HOST + "latest", fetch.URLS[0] + "&new=1", "http://example.org"):
             with self.assertRaises(ValueError):

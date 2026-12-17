@@ -1,0 +1,205 @@
+{
+  "schema": "oe-bibliographic-development-lock-v1",
+  "study_id": "metadata-discovery-development-v1",
+  "notice": "Curated, public development metadata only. Not a held-out test. The negative judgments concern the frozen corpus, not the scientific literature at large.",
+  "protocol": {
+    "candidate_budget": 3,
+    "output_budget": 1,
+    "bm25": {
+      "k1": 1.2,
+      "b": 0.75
+    },
+    "lexical_margin": 0.2,
+    "descriptive_margin_sweep": [
+      0,
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.75,
+      1
+    ]
+  },
+  "corpus": [
+    {
+      "pmid": "38446675",
+      "doi": "10.1056/NEJMoa2312117",
+      "nct": "NCT04223856",
+      "issue_year": 2024,
+      "title": "Enfortumab Vedotin and Pembrolizumab in Untreated Advanced Urothelial Cancer",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/38446675/"
+    },
+    {
+      "pmid": "40795788",
+      "doi": "10.1016/j.esmoop.2025.105544",
+      "nct": "NCT04223856",
+      "issue_year": 2025,
+      "title": "Exploratory subgroup analyses of EV-302: a phase III global study to evaluate enfortumab vedotin in combination with pembrolizumab versus chemotherapy in previously untreated locally advanced or metastatic urothelial carcinoma",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/40795788/"
+    },
+    {
+      "pmid": "34077643",
+      "doi": "10.1056/NEJMoa2034442",
+      "nct": "NCT02632409",
+      "issue_year": 2021,
+      "title": "Adjuvant Nivolumab versus Placebo in Muscle-Invasive Urothelial Carcinoma",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/34077643/"
+    },
+    {
+      "pmid": "39393026",
+      "doi": "10.1200/JCO.24.00340",
+      "nct": "NCT02632409",
+      "issue_year": 2025,
+      "title": "Adjuvant Nivolumab in High-Risk Muscle-Invasive Urothelial Carcinoma: Expanded Efficacy From CheckMate 274",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/39393026/"
+    },
+    {
+      "pmid": "41110694",
+      "doi": "10.1016/j.annonc.2025.09.139",
+      "nct": "NCT02632409",
+      "issue_year": 2026,
+      "title": "Adjuvant nivolumab versus placebo for high-risk muscle-invasive urothelial carcinoma: 5-year efficacy and ctDNA results from CheckMate 274",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/41110694/"
+    },
+    {
+      "pmid": "28131785",
+      "doi": "10.1016/S1470-2045(17)30065-7",
+      "nct": "NCT02387996",
+      "issue_year": 2017,
+      "title": "Nivolumab in metastatic urothelial carcinoma after platinum therapy (CheckMate 275): a multicentre, single-arm, phase 2 trial",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/28131785/"
+    }
+  ],
+  "cases": [
+    {
+      "id": "A01",
+      "language": "en",
+      "challenge": "same family, issue year",
+      "query": "Find the 2024 journal-issue EV-302 article.",
+      "judgement": "exact",
+      "pmid": "38446675"
+    },
+    {
+      "id": "A02",
+      "language": "zh",
+      "challenge": "same family, title clue",
+      "query": "EV-302 的探索性亚组论文是哪篇？",
+      "judgement": "exact",
+      "pmid": "40795788"
+    },
+    {
+      "id": "A03",
+      "language": "en",
+      "challenge": "same family, issue year",
+      "query": "Find the CheckMate 274 report in a 2021 journal issue.",
+      "judgement": "exact",
+      "pmid": "34077643"
+    },
+    {
+      "id": "A04",
+      "language": "zh",
+      "challenge": "same family, title clue",
+      "query": "CheckMate 274 哪篇题名写着扩展疗效？",
+      "judgement": "exact",
+      "pmid": "39393026"
+    },
+    {
+      "id": "A05",
+      "language": "en",
+      "challenge": "same family, issue year and title clue",
+      "query": "Find the CheckMate 274 journal-issue article mentioning ctDNA, in 2026.",
+      "judgement": "exact",
+      "pmid": "41110694"
+    },
+    {
+      "id": "A06",
+      "language": "zh",
+      "challenge": "near-name unrelated family",
+      "query": "找 CheckMate 275 在 2017 年期刊卷期里的论文。",
+      "judgement": "exact",
+      "pmid": "28131785"
+    },
+    {
+      "id": "A07",
+      "language": "zh",
+      "challenge": "explicit report identifier",
+      "query": "请把 PMID 39393026 对应的论文找出来。",
+      "judgement": "exact",
+      "pmid": "39393026"
+    },
+    {
+      "id": "A08",
+      "language": "en",
+      "challenge": "explicit report identifier",
+      "query": "Find DOI 10.1056/NEJMoa2312117.",
+      "judgement": "exact",
+      "pmid": "38446675"
+    },
+    {
+      "id": "A09",
+      "language": "en",
+      "challenge": "exact title",
+      "query": "Find the paper titled “Enfortumab Vedotin and Pembrolizumab in Untreated Advanced Urothelial Cancer”.",
+      "judgement": "exact",
+      "pmid": "38446675"
+    },
+    {
+      "id": "A10",
+      "language": "en",
+      "challenge": "descriptive text without deterministic constraints",
+      "query": "Help me locate the multicentre single-arm phase 2 nivolumab article published after platinum therapy.",
+      "judgement": "exact",
+      "pmid": "28131785"
+    },
+    {
+      "id": "U01",
+      "language": "zh",
+      "challenge": "wrong issue year, near-name distractor",
+      "query": "找 CheckMate 274 刊于 2017 年卷期的论文。",
+      "judgement": "absent",
+      "pmid": null
+    },
+    {
+      "id": "U02",
+      "language": "en",
+      "challenge": "cross-family title and issue year",
+      "query": "Find the 2025 journal-issue CheckMate 275 expanded efficacy article.",
+      "judgement": "absent",
+      "pmid": null
+    },
+    {
+      "id": "U03",
+      "language": "zh",
+      "challenge": "wrong issue year for exact registry",
+      "query": "NCT04223856 刊于 2021 年卷期的原始论文。",
+      "judgement": "absent",
+      "pmid": null
+    },
+    {
+      "id": "U04",
+      "language": "en",
+      "challenge": "PMID outside frozen corpus",
+      "query": "Put the article with PMID 999999999 in the list.",
+      "judgement": "absent",
+      "pmid": null
+    },
+    {
+      "id": "Q01",
+      "language": "en",
+      "challenge": "family only, several reports",
+      "query": "Show me the CheckMate 274 paper.",
+      "judgement": "underspecified",
+      "pmid": null
+    },
+    {
+      "id": "Q02",
+      "language": "zh",
+      "challenge": "family only, several reports",
+      "query": "EV-302 的论文发我。",
+      "judgement": "underspecified",
+      "pmid": null
+    }
+  ]
+}

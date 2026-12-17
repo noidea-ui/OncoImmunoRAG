@@ -2,7 +2,7 @@
 
 import unittest
 
-from scripts.pdf_hr_table_extract import Cell, parse_table, values
+from scripts.pdf_hr_table_extract import Cell, find_trial, parse_table, values
 
 
 def cell(x0, y0, x1, y1, text):
@@ -25,7 +25,9 @@ CONTEXT = "EXAMPLE-123 (NCT00000000); PFS was assessed by BICR."
 
 class TableExtractorTests(unittest.TestCase):
     def parse(self, cells, caption=CAPTION, context=CONTEXT, foot=""):
-        return parse_table(cells, (0, 0, 320, 100), "test-doc", 12, "6", caption, context, foot)
+        return parse_table(
+            cells, (0, 0, 320, 100), "test-doc", 12, "6", caption, context, foot, [(11, context)]
+        )
 
     def test_explicit_multiline_dose_columns_and_comparator(self):
         rows = self.parse(
@@ -40,6 +42,7 @@ class TableExtractorTests(unittest.TestCase):
         for r in rows:
             self.assertEqual(r["comparison"], "drug-a>drug-b")
             self.assertEqual((r["trial_id"], r["population"]), ("NCT00000000", "tps-ge-1"))
+            self.assertEqual(r["trial_id_source_page"], 11)
             self.assertIsNone(r["analysis_time"])
         swapped = self.parse(headers() + row(20, "OS", "", "", "") + row(
             30, "HR", "0.59 (0.40, 0.82)", "0.68 (0.50, 0.90)"
@@ -100,6 +103,37 @@ class TableExtractorTests(unittest.TestCase):
         self.assertEqual([(r["endpoint"], r["hr"]) for r in rows], [
             ("os", "0.66"), ("pfs", "0.63"),
         ])
+
+    def test_registry_spacing_and_nearest_duplicate_source_page(self):
+        for space in ("", " ", " \t ", "\u00a0"):
+            with self.subTest(space=space):
+                rows = [(17, "EXAMPLE-123 (NCT87654321)"),
+                        (18, "EXAMPLE 123 [NCT12345678]"),
+                        (19, f"EXAMPLE-123 (NCT{space}12345678)")]
+                self.assertEqual(find_trial(CAPTION, rows, 20), ("EXAMPLE-123", "NCT12345678", 19))
+
+    def test_registry_no_line_or_page_join_and_no_unlinked_ids(self):
+        rows = [
+            (18, "EXAMPLE-123 (NCT"), (19, "12345678)"),
+            (19, "EXAMPLE-123 (NCT\n12345678)"),
+            (19, "EXAMPLE-123\n(NCT12345678)"),
+            (19, "OTHER-123 (NCT12345678)"),
+            (19, "OTHER-EXAMPLE-123 (NCT12345678)"),
+            (19, "(NCT12345678) EXAMPLE-123"),
+            (19, "EXAMPLE-123 (NCT1234567)"),
+            (19, "EXAMPLE-123 (NCT123456789)"),
+            (19, "EXAMPLE-123 (NCT12345678]"),
+        ]
+        for pair in rows:
+            with self.subTest(pair=pair):
+                self.assertEqual(find_trial(CAPTION, [pair], 20), ("EXAMPLE-123", None, None))
+        self.assertEqual(find_trial(CAPTION, rows, 20), ("EXAMPLE-123", None, None))
+
+    def test_conflicting_registry_and_ambiguous_trial_caption_withhold(self):
+        pairs = [(18, "EXAMPLE-123 (NCT12345678)"), (19, "EXAMPLE 123 (NCT 87654321)")]
+        self.assertEqual(find_trial(CAPTION, pairs, 20), ("EXAMPLE-123", None, None))
+        self.assertEqual(find_trial("Table 6: EXAMPLE-123 and OTHER-456", pairs, 20),
+                         (None, None, None))
 
     def test_strict_value_syntax(self):
         self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))

@@ -1,0 +1,17 @@
+{
+  "task": "T-pdf-hr-registry-link",
+  "goal": "Canonicalize optionally spaced NCT IDs without crossing extracted lines or pages, and report linkage provenance.",
+  "base": "994c8bf1ac1784493e7b26eca04d9fd9b4ce0720",
+  "allow": [
+    "scripts/pdf_hr_table_extract.py",
+    "tests/test_agent_pdf_hr_table_extract.py",
+    "scripts/agent_pdf_hr_table_development.py",
+    ".github/workflows/agent-pdf-hr-table-development.yml",
+    "docs/pdf-hr-table-development.md",
+    "docs/tasks/T-pdf-hr-registry-link.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

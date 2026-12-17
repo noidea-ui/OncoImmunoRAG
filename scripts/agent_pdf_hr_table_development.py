@@ -48,6 +48,8 @@ def assess(
             reasons.append("ambiguous_multiple_exact_cells")
         positives.append({
             "id": ref["id"], "exact_cell_count": len(matches), "cell_hit": found is not None,
+            "observed_trial_id": found["trial_id"] if found is not None else None,
+            "trial_id_source_page": found["trial_id_source_page"] if found is not None else None,
             "scored_scope_hit": found is not None and not (set(unconfirmed) - {"analysis_time"}),
             "full_scope_hit": found is not None and not unconfirmed, "unconfirmed": unconfirmed,
             "reasons": reasons, "endpoint_assessment_hit": (
@@ -92,7 +94,7 @@ def assess(
 
 
 def check_candidate(row: dict) -> None:
-    if set(row) != {*CELL_KEYS, *SCOPE, "bbox"}:
+    if set(row) != {*CELL_KEYS, *SCOPE, "bbox", "trial_id_source_page"}:
         raise BenchmarkError("candidate schema mismatch")
     for field in {*CELL_KEYS, *SCOPE} - {"page"}:
         item = row[field]
@@ -102,6 +104,13 @@ def check_candidate(row: dict) -> None:
     if (type(row["page"]) is not int or not 1 <= row["page"] <= 9999
             or len(bounds) != 4 or not all(math.isfinite(x) and 0 <= x < 10000 for x in bounds)):
         raise BenchmarkError("invalid candidate coordinates")
+    source_page = row["trial_id_source_page"]
+    if row["trial_id"] is None:
+        if source_page is not None:
+            raise BenchmarkError("registry source page without identifier")
+    elif (type(source_page) is not int or not max(1, row["page"] - 2) <= source_page <= row["page"]
+            or not re.fullmatch(r"NCT[0-9]{8}", row["trial_id"])):
+        raise BenchmarkError("invalid registry linkage provenance")
 
 
 def run(directory: Path, manifest: Path, host_net: str, commit: str) -> None:

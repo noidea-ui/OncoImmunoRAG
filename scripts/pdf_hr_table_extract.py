@@ -23,8 +23,15 @@ DOSE = re.compile(r"\b(\d+(?:\.\d+)?)\s*mg\s*/\s*(kg|m[²2])\b", re.I)
 FREQUENCY = re.compile(r"\b(?:every\s+|q\s*)(\d+)\s*(?:weeks?\b|w\b)", re.I)
 REF = re.compile(r"^[-–—−\s]+$")
 CAPTION = re.compile(r"\bTable\s+(\d{1,4}[A-Za-z]?)\s*:", re.I)
-TRIAL = re.compile(r"\b([A-Z]{3,15}(?:-[A-Z]{2,15}){0,2})[\s-]*([0-9]{2,5})\b")
-TRIAL_REG = re.compile(rf"{TRIAL.pattern}\s*[\[(]\s*(NCT[0-9]{{8}})\s*[\])]")
+HSPACE = r"[ \t\u00a0]"
+TRIAL = re.compile(
+    rf"(?<![A-Za-z0-9-])([A-Z]{{3,15}}(?:-[A-Z]{{2,15}}){{0,2}})"
+    rf"{HSPACE}*-?{HSPACE}*([0-9]{{2,5}})\b"
+)
+TRIAL_REG = re.compile(
+    rf"{TRIAL.pattern}{HSPACE}*(?:(?P<paren>\()|\[){HSPACE}*"
+    rf"NCT{HSPACE}*(?P<registry>[0-9]{{8}}){HSPACE}*(?(paren)\)|\])"
+)
 POP = re.compile(r"\bTPS\s*(?:≥|>=|⩾|at least)\s*(\d{1,3})\s*%", re.I)
 POP_ALL = re.compile(r"\ball\s+randomi[sz]ed\b|\bintention[- ]to[- ]treat\b|\bITT\b", re.I)
 COMPARE = re.compile(
@@ -138,13 +145,25 @@ def values(text: str) -> tuple[str, str, str] | None:
     return None
 
 
-def find_trial(caption: str, context: str) -> tuple[str | None, str | None]:
+def find_trial(
+    caption: str, registry_lines: Iterable[tuple[int, str]], table_page: int,
+) -> tuple[str | None, str | None, int | None]:
     candidates = {f"{m[1]}-{m[2]}" for m in TRIAL.finditer(caption)}
     if len(candidates) != 1:
-        return None, None
+        return None, None, None
     trial = candidates.pop()
-    refs = {m[3] for m in TRIAL_REG.finditer(context) if f"{m[1]}-{m[2]}" == trial}
-    return trial, next(iter(refs)) if len(refs) == 1 else None
+    refs: dict[str, set[int]] = {}
+    for page, source in registry_lines:
+        if type(page) is not int or page < max(1, table_page - 2) or page > table_page:
+            continue
+        for line in source.splitlines():
+            for match in TRIAL_REG.finditer(line):
+                if f"{match[1]}-{match[2]}" == trial:
+                    refs.setdefault("NCT" + match["registry"], set()).add(page)
+    if len(refs) != 1:
+        return trial, None, None
+    registry, pages = next(iter(refs.items()))
+    return trial, registry, max(pages)
 
 
 def population(caption: str) -> str | None:
@@ -191,13 +210,13 @@ def cell_pairs(row: list[Cell], next_row: list[Cell]) -> Iterable[tuple[Cell, tu
 
 def parse_table(
     cells: list[Cell], box: Box, document: str, page: int, table: str, caption: str,
-    context: str = "", foot: str = "",
+    context: str = "", foot: str = "", registry_lines: Iterable[tuple[int, str]] = (),
 ) -> list[dict[str, Any]]:
     rows = row_lines(cells)
     arms = header_arms(rows, box)
     if not arms:
         return []
-    trial, registry = find_trial(caption, context)
+    trial, registry, registry_page = find_trial(caption, registry_lines, page)
     cohort = population(caption)
     band = None
     out = []
@@ -230,7 +249,8 @@ def parse_table(
                 "document": document, "page": page, "table": table, "arm": key,
                 "endpoint": band, "assessment": assessor,
                 "hr": hr, "ci_low": low, "ci_high": high,
-                "trial": trial, "trial_id": registry, "population": cohort,
+                "trial": trial, "trial_id": registry, "trial_id_source_page": registry_page,
+                "population": cohort,
                 "comparison": names_in_direction(foot, arms, key),
                 "analysis_time": None,
                 "bbox": [round(x, 1) for x in cell.box],
@@ -246,7 +266,9 @@ def page_tables(
     page: Any, nearby_pages: Iterable[Any], document: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     lines = _lines(page)
-    context = " ".join(line["text"] for prior in nearby_pages for line in _lines(prior))
+    registry_lines = [(prior.page_number, line["text"])
+                      for prior in nearby_pages for line in _lines(prior)]
+    context = " ".join(text for _, text in registry_lines)
     caps = []
     for idx, line in enumerate(lines):
         match = CAPTION.search(line["text"])
@@ -273,8 +295,9 @@ def page_tables(
         before = " ".join(line["text"] for line in lines[:idx])
         end = min((cap[1] for cap in caps if cap[0] > idx), default=box[3] + 90)
         foot = " ".join(line["text"] for line in lines if box[3] - 1 <= line["top"] < end)
+        same_page_lines = [(page.page_number, line["text"]) for line in lines[:idx]]
         result = parse_table(cells, box, document, page.page_number, number, caption,
-                             context + " " + before, foot)
+                             context + " " + before, foot, [*registry_lines, *same_page_lines])
         records.extend(result)
         groups = [len(row) for row in row_lines(cells)]
         shapes.append({

@@ -1,7 +1,7 @@
-name: PDF HR table open development
+name: PDF HR registry linkage check
 on:
   push:
-    branches: ['dot/pdf-hr-table-development']
+    branches: ['dot/pdf-hr-registry-link']
 
 permissions:
   contents: read
@@ -23,8 +23,8 @@ jobs:
           PYTHONPATH: src:tests
         run: |
           set -euo pipefail
-          python scripts/agent_check.py docs/tasks/T-pdf-hr-table-development.json \
-            --base 88a4e0973e8aa59ff31a55357962324c23eebd89 --order-blob ffb2c74d0049a90d0593a5a001f874b2ab396759
+          python scripts/agent_check.py docs/tasks/T-pdf-hr-registry-link.json \
+            --base 994c8bf1ac1784493e7b26eca04d9fd9b4ce0720 --order-blob 5fd00ae2c10443611e1dd09fd6687bdfdf4cce34
           python - <<'PY'
           import unittest
           suite = unittest.defaultTestLoader.loadTestsFromName("test_agent_pdf_hr_table_extract")

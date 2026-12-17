@@ -1,0 +1,79 @@
+name: SPL curated scoped witness controls
+on:
+  push:
+    branches: ['dot/spl-scoped-witness']
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      BASE: 'fae403c85c2c79b35240417f96afe5891a765663'
+      FROZEN: '3467a6776b55f522f775a32088abe55111e7a960'
+      ORDER: 'docs/tasks/T-spl-scoped-witness.json'
+      CONTROL_FIXTURE: 'tests/fixtures/public-spl-fresh-controls.json'
+      WITNESS: 'tests/fixtures/public-spl-scoped-witness.json'
+      STAGE_A_INPUTS: 'tests/fixtures/public-spl-fresh-heldout-inputs.json'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Confirm exact additions, locked frozen extractor, and offline controls
+        run: |
+          set -euo pipefail
+          test "$(git merge-base HEAD "$FROZEN")" = "$FROZEN"
+          test "$(git hash-object "$WITNESS")" = "038477b59f6a0d3e48476c1fa9b85b34f47dfaff"
+          test "$(git hash-object "$CONTROL_FIXTURE")" = "f7584d7f3b613da8903dad45d7c69854c932a49e"
+          test "$(git hash-object scripts/probe_spl_generic.py)" = "7b780a740136107f478e38ba9633c3946a1e36d0"
+          test "$(git hash-object scripts/agent_spl_fresh_heldout.py)" = "c0aa3e46f56883feb9ab48baaea43f502deafa6a"
+          git diff --exit-code "$BASE" -- scripts/probe_spl_generic.py scripts/probe_spl_structure.py scripts/agent_spl_heldout.py scripts/agent_spl_fresh_heldout.py "$STAGE_A_INPUTS"
+          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "bc7eb7790b92d588ab88b96f8af5093d79e17678"
+          python -B - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE"], "HEAD", "--"]).decode()
+          if len(paths) != 6 or sorted(delta.splitlines()) != sorted("A\t" + p for p in paths):
+              raise SystemExit("Require the exact six reviewed additions")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_scoped_witness.py")
+          result = unittest.TextTestRunner(verbosity=1).run(suite)
+          if not result.testsRun or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit(1)
+          PY
+      - name: Fetch only the already-approved Y2 archive
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/spl-scoped-witness"
+          mkdir "$work"
+          mkdir "$work/Y2"
+          timeout --kill-after=5s 65s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_fresh_heldout.py" \
+            download "$GITHUB_WORKSPACE/$STAGE_A_INPUTS" "$work" Y2
+      - name: Verify native anchors and exercise independent curated controls
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-scoped-witness"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 150s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_scoped_witness.py" \
+            "$GITHUB_WORKSPACE/$STAGE_A_INPUTS" "$GITHUB_WORKSPACE/$CONTROL_FIXTURE" \
+            "$GITHUB_WORKSPACE/$WITNESS" "$work" "$host_net"
+      - name: Remove the ephemeral reviewed archive
+        if: always()
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-scoped-witness"
+          if test -d "$work/Y2"; then
+            rm -f -- "$work/Y2/archive.zip"
+            rmdir -- "$work/Y2"
+          fi
+          if test -d "$work"; then rmdir -- "$work"; fi

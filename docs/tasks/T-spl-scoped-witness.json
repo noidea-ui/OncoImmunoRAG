@@ -1,0 +1,17 @@
+{
+  "task": "T-spl-scoped-witness",
+  "base": "fae403c85c2c79b35240417f96afe5891a765663",
+  "goal": "Verify two reviewed trial anchors and test curated wrong-trial, table and arm evidence on the same prior pinned public Y2 archive, with no automatic attribution changes.",
+  "allow": [
+    ".github/workflows/agent-spl-scoped-witness.yml",
+    "scripts/agent_spl_scoped_witness.py",
+    "tests/test_spl_scoped_witness.py",
+    "tests/fixtures/public-spl-scoped-witness.json",
+    "docs/spl-scoped-witness-controls.md",
+    "docs/tasks/T-spl-scoped-witness.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

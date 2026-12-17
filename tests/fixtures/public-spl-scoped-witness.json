@@ -1,0 +1,61 @@
+{
+  "kind": "curated_raw_xml_witness",
+  "identity": {
+    "document": "0142c57f-6211-4638-8c48-c215686871b8",
+    "effective": "20250710",
+    "set_id": "741ff3e3-dc1a-45a6-84e5-2481b27131aa",
+    "version": 38,
+    "xml_sha256": "e9d8a53fd857ca32a7bbeb95cf565e7ac56d9126d92f0f3ce88f6f9fda4a77c9",
+    "zip_sha256": "c126ee26a01fc09c2d95ffb6b3cea77a21190e6e3ddd30cd9f0c68ab7a4da73e"
+  },
+  "source": "Y2",
+  "specs": {
+    "target": {
+      "name": "SOLO-2",
+      "registry": "NCT01874353",
+      "display_table": 20,
+      "caption_sha256": "553ba21348b0ca4119ba2416d38f07153da32e9cbdc5b5fb0ae92e6c6b23e94a",
+      "arms": [
+        "ecbfce34b2bcd71697a711b575e8d1102d03386338148d1750687671f1c7a671",
+        "e336988b31ea24a1fb071a1c95de8a015481953d10092362dd5e8fdccc4cbcb0"
+      ],
+      "n": [
+        196,
+        99
+      ]
+    },
+    "wrong_trial": {
+      "name": "POLO",
+      "registry": "NCT02184195",
+      "display_table": 24,
+      "caption_sha256": "8fc8ced1abd5913c175d7c2dbd4df8c5371ad2027828db74d6a72952fbc31cbf",
+      "arms": [
+        "92ab129329179a85da6332262da3a80828776cd8e379343ebb732b007ae38b69",
+        "b64cab16c806dba0e1910646dbf5a0ce178e2e9a97012e17b72f406edffa3266"
+      ],
+      "n": [
+        92,
+        62
+      ],
+      "pfs": [
+        "0.53",
+        "0.35",
+        "0.81"
+      ]
+    },
+    "wrong_arm": {
+      "name": "PAOLA-1",
+      "registry": "NCT02477644",
+      "display_table": 19,
+      "caption_sha256": "b47493c8b33161fe7004598dd056ae0b51508bc90254ed8377e35c508e83efbd",
+      "arms": [
+        "07d947b645c337359d9bf7384cb02c1343b62ecfc04fa6013ed301fca3b1379a",
+        "afdb1839b14db1f52ae090707520215242fb9b8439f5c256da67da7f4e3502a1"
+      ],
+      "n": [
+        255,
+        132
+      ]
+    }
+  }
+}

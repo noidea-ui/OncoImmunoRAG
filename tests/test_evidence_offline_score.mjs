@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {spawnSync} from "node:child_process";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
 import {lockPredictions,score,sha256} from "../evaluation/offline_score.mjs";
 const bytes=o=>Buffer.from(JSON.stringify(o));
 const build=(edit=()=>{})=>{
@@ -84,4 +89,27 @@ test("rejects unapproved gold anchors and answerable keys with omitted or unknow
   assert.throws(()=>score(...build((_m,_p,k)=>{k.rows[0].targets[0].scope.cutoff=null;})),/answerable key requires known fields/);
   assert.throws(()=>score(...build((_m,_p,k)=>{delete k.rows[0].targets[0].scope.cutoff;})),/omits required/);
   assert.throws(()=>score(...build((_m,p)=>{p.rows[0].output.scope.patient_name="not a valid field";})),/undeclared field/);
+});
+
+test("CLI can lock without the key, then join independently recorded bytes offline",()=>{
+  const [m,p,ph,k,kh]=build();
+  const temp=mkdtempSync(join(tmpdir(),"oe-score-test-"));
+  const app=fileURLToPath(new URL("../evaluation/offline_score.mjs",import.meta.url));
+  const run=(...args)=>spawnSync(process.execPath,[app,...args],{encoding:"utf8",cwd:temp});
+  try {
+    writeFileSync(join(temp,"m.json"),m);writeFileSync(join(temp,"p.json"),p);
+    const lock=run("lock","m.json","p.json");
+    assert.equal(lock.status,0,lock.stderr);
+    assert.equal(JSON.parse(lock.stdout).predictions_sha256,ph);
+    writeFileSync(join(temp,"k.json"),k);
+    const result=run("score","m.json","p.json",ph,"k.json",kh);
+    assert.equal(result.status,0,result.stderr);
+    const out=JSON.parse(result.stdout);
+    assert.equal(out.run_id,"run-01");
+    assert.deepEqual(out.summary.exact_coverage,{n:1,d:5,rate:.2});
+    const rejected=run("score","m.json","p.json",ph,"k.json","0".repeat(64));
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,"");
+    assert.match(rejected.stderr,/differ from recorded seal/);
+  } finally {rmSync(temp,{recursive:true,force:true});}
 });

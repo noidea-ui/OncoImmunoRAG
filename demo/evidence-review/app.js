@@ -290,8 +290,10 @@
       const loc = row.locator || "Source location unverified";
       entry.append(head, el("p", row.version + " · " + loc, "muted"),
         el("p", (row.population || "Population unverified") + " · " + (row.endpoint || "Endpoint unverified")));
-      entry.append(el("p", checks.length ? "Matches " + checks.length + " selected scope field(s)."
-        : "Listed without a structured scope match.", "muted"));
+      const matchNotes = [];
+      if (current.guide.applied) matchNotes.push("Matches the applied guided constraints.");
+      if (checks.length) matchNotes.push("Matches " + checks.length + " selected scope field(s).");
+      entry.append(el("p", matchNotes.join(" ") || "Listed without a structured scope match.", "muted"));
       const expandable = el("details");
       expandable.append(el("summary", "Review source details"));
       pairs(expandable, [["Reported alias", row.alias], ["Registration", row.nct], ["Identity", row.identity],

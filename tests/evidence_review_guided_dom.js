@@ -14,7 +14,7 @@
     id("scope-population").value="Without liver metastases"; submit("EV-302 肝转移 OS");
     check(locs()==="ev302-f3d" && !id("export").disabled,"clarification");
     id("reset").click(); submit("EV-302 有肝转移 OS");
-    check(locs()==="ev302-f3b" && id("active-scope").textContent.includes("有肝转移"),"positive");
+    check(locs()==="ev302-f3b" && id("active-scope").textContent.includes("有肝转移") && id("families").textContent.includes("Matches the applied guided constraints."),"positive");
     submit("EV-302 无肝转移 PFS"); check(locs()==="ev302-f3c","negative PFS");
     submit("EV-302 2025"); check(!locs() && id("export").disabled,"publication not cutoff");
     submit("EV-302 OS cutoff:2023-08-08"); check(locs()==="ev302-f3b,ev302-f3d","explicit cutoff");

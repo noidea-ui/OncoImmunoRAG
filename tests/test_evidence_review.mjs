@@ -167,3 +167,8 @@ test("dates must be labeled full cutoffs, never inferred from publication year",
   assert.equal(absent.guided_cutoff,null); assert.ok(absent.guided_cutoff_not_in_catalog);
   assert.ok(!JSON.stringify(absent).includes("1985-04-04"));
 });
+
+test("oversized input fails rather than discarding an unknown tail", () => {
+  const state=q("EV-302 OS "+"OS ".repeat(45)+"UNKNOWN");
+  assert.equal(state.guide.code,"unsupported"); assert.equal(state.locations,0);
+});

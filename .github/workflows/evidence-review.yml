@@ -1,7 +1,7 @@
-name: Offline source attribution scoring checks
+name: Offline trial-family overlap audit checks
 on:
   push:
-    branches: ['dot/evidence-review-offline-scorer']
+    branches: ['dot/evidence-review-overlap-audit']
 permissions:
   contents: read
 jobs:
@@ -9,28 +9,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: '7ce11497defb27703632f69a6adbfbb3ba6871ae'
+      PARENT: 'f000b41c31ca18ff36dc6b94491ddde196c3e2c1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only scorer, its tests and documentation
+      - name: Require only overlap audit, tests and documentation
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
-          A	docs/evidence-review-offline-score.md
-          A	evaluation/offline_score.mjs
-          A	tests/test_evidence_offline_score.mjs
+          A	docs/evidence-review-overlap-audit.md
+          A	evaluation/family_overlap_audit.mjs
+          A	tests/test_family_overlap_audit.mjs
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
-      - name: Verify fictional scoring fixtures, original UI tests and experiment
+      - name: Verify fictional overlap checks and replay original regressions
         run: |
           set -euo pipefail
           node_bin="$(command -v node)"
           host="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 110s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_NET_HOST="$host" \
-            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs tests/test_evidence_offline_score.mjs; "$1" evaluation/evidence_review_benchmark.mjs' bash "$node_bin"
+            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs tests/test_evidence_offline_score.mjs tests/test_family_overlap_audit.mjs; "$1" evaluation/evidence_review_benchmark.mjs' bash "$node_bin"

@@ -59,8 +59,9 @@ function baseManifest(bytes) {
   assert.ok(Number.isInteger(m.k)&&m.k>=1&&m.k<=100,"candidate budget range");
   const docs=new Map();
   for(const d of array(m.documents,"documents array")) {
-    record(d,["document_id","anchors"],"document schema");
+    record(d,["document_id","source_snapshot_sha256","anchors"],"document schema");
     checkId(d.document_id,"document ID");
+    checkHash(d.source_snapshot_sha256,"source snapshot digest");
     assert.ok(!docs.has(d.document_id),"duplicate document");
     const a=distinct(array(d.anchors,"anchor whitelist"),"duplicate document anchor");
     for(const id of a) checkId(id,"anchor whitelist code");
@@ -71,8 +72,9 @@ function baseManifest(bytes) {
   const tasks=index(rows,"id","duplicate task");
   assert.ok(tasks.size>0,"empty tasks");
   for(const t of tasks.values()) {
-    record(t,["id","required_scope"],"manifest task schema");
+    record(t,["id","query_packet_sha256","required_scope"],"manifest task schema");
     checkId(t.id,"task ID");
+    checkHash(t.query_packet_sha256,"query packet digest");
     const names=distinct(array(t.required_scope,"required scope list"),"duplicate scope field");
     assert.ok(names.length>0&&names.length<=32,"required scope field count");
     for(const k of names) checkId(k,"scope field code");
@@ -176,7 +178,7 @@ export function score(manifestBytes,predBytes,predDigest,keyBytes,keyDigest) {
   for(const row of results) for(const audit of row.scope_audits) for(const status of Object.values(audit)) {
     scopeStatus[status]=(scopeStatus[status]??0)+1;
   }
-  return {schema:"oe-offline-score-v1",benchmark_id:base.m.benchmark_id,manifest_sha256:base.manifest_hash,
+  return {schema:"oe-offline-score-v1",benchmark_id:base.m.benchmark_id,run_id:parse(predBytes,"predictions bytes").run_id,manifest_sha256:base.manifest_hash,
     predictions_sha256:predDigest,score_key_sha256:keyDigest,
     summary:{tasks:results.length,answerable:answerable.length,unanswerable:unanswerable.length,unresolved:unresolved.length,
       corpus_document_candidate_recall_at_k:ratio(sum(answerable,a=>a.candidate_recall),answerable.length),k:base.m.k,

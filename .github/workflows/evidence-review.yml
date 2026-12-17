@@ -1,7 +1,7 @@
-name: Evidence review synthetic benchmark (offline)
+name: Offline source attribution scoring checks
 on:
   push:
-    branches: ['dot/evidence-review-benchmark']
+    branches: ['dot/evidence-review-offline-scorer']
 permissions:
   contents: read
 jobs:
@@ -9,31 +9,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: '9ff73d87d89ef716a7424c8d1e3a973e2420a03f'
-      LOCK: 'a483f7f7639584094422e297f8dfbed8e6f101d5'
+      PARENT: '7ce11497defb27703632f69a6adbfbb3ba6871ae'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require only benchmark files and unchanged lock
+      - name: Require only scorer, its tests and documentation
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$PARENT" "$LOCK"
-          git merge-base --is-ancestor "$LOCK" HEAD
+          git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
-          A	docs/evidence-review-benchmark.md
-          A	evaluation/evidence_review_benchmark.mjs
-          A	evaluation/evidence_review_synthetic_lock.json
+          A	docs/evidence-review-offline-score.md
+          A	evaluation/offline_score.mjs
+          A	tests/test_evidence_offline_score.mjs
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
-          git diff --exit-code "$LOCK" HEAD -- evaluation/evidence_review_synthetic_lock.json
-      - name: Workbench regression tests and fixed-candidate benchmark
+      - name: Verify fictional scoring fixtures, original UI tests and experiment
         run: |
           set -euo pipefail
           node_bin="$(command -v node)"
           host="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 110s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_NET_HOST="$host" \
-            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs; "$1" evaluation/evidence_review_benchmark.mjs' bash "$node_bin"
+            /bin/bash -euc '"$1" --test tests/test_evidence_review.mjs tests/test_evidence_offline_score.mjs; "$1" evaluation/evidence_review_benchmark.mjs' bash "$node_bin"

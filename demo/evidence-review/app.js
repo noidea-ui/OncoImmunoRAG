@@ -240,6 +240,16 @@
     };
   }
 
+  function handoff(catalog, state) {
+    if (state.mode !== "public" || state.guide.code !== "ok" || !state.guide.applied || state.locations !== 1) return "";
+    const record = makeReceipt(catalog,state).families.flatMap(g=>g.locations)[0];
+    if (!record || !record.doi) return "";
+    const r=record;
+    return ["目录条件匹配 · 供原文复核，不是已确认的临床证据", r.nct+" | "+r.report_id+" | "+r.version,
+      "分析截止："+(r.analysis_cutoff||"未记录"), r.population+" | "+r.endpoint+" | "+r.comparator,
+      "原文位置："+r.source_location, "论文入口（非图表直达）：https://doi.org/"+r.doi].join("\n");
+  }
+
   function mount(doc, catalog) {
     const byId = id => doc.getElementById(id);
     const el = (tag, value, className) => {
@@ -255,6 +265,9 @@
     const selected = new Map();
     const metaLabels = {alias: "Report alias", version: "Report version", cutoff: "Analysis cutoff", locator: "Source location"};
     let mode = "synthetic", current;
+    const label=el("label","交接给复核者（选择文字复制）");
+    const hand=el("textarea"); hand.id="handoff-text"; hand.readOnly=true; label.appendChild(hand);
+    byId("export").after(label);
     byId("export").setAttribute("aria-describedby", "receipt-note");
 
     function populate() {
@@ -411,6 +424,7 @@
       };
       const blocked = current.guide.code !== "ok";
       byId("export").disabled = blocked;
+      hand.value=handoff(catalog,current); label.hidden=!hand.value;
       byId("guide-status").textContent = blocked ? issues[current.guide.code] : "";
       if (current.guide.code === "ask_liver") byId("scope-population").focus();
       const n = Object.keys(REPORT_FIELDS).filter(key => own(current.filters, key)).length;
@@ -479,7 +493,7 @@
     setMode(mode);
   }
 
-  const api = {FIELDS, guidedPlan, options, review, contrast, makeReceipt, sourceURL, navigation};
+  const api = {FIELDS, guidedPlan, options, review, contrast, makeReceipt, handoff, sourceURL, navigation};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root.document && root.EvidenceCatalog) mount(root.document, root.EvidenceCatalog);
 })(globalThis);

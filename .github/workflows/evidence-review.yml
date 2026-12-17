@@ -1,0 +1,53 @@
+name: Evidence review prototype offline checks
+on:
+  push:
+    branches: ['dot/evidence-review-workbench']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      BASE: '8aef012d4fa0e8c06cf02ddf5080baab241cd8b2'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require only the exact seven new prototype files
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE" HEAD
+          diff -u <(cat <<'EOF'
+          A	.github/workflows/evidence-review.yml
+          A	demo/evidence-review/app.js
+          A	demo/evidence-review/catalog.js
+          A	demo/evidence-review/index.html
+          A	demo/evidence-review/styles.css
+          A	docs/evidence-review.md
+          A	tests/test_evidence_review.mjs
+          EOF
+          ) <(git diff --name-status --no-renames "$BASE" HEAD --)
+      - name: Run offline Node tests and native headless smoke if preinstalled
+        run: |
+          set -euo pipefail
+          node_bin="$(command -v node)"
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          testdir="$(mktemp -d "$RUNNER_TEMP/oe-review.XXXXXXXX")"
+          trap 'rm -rf -- "$testdir"' EXIT
+          host="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 110s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$testdir" \
+            PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$chrome" \
+            EVIDENCE_CHROME_PROFILE="$testdir/chrome" "$node_bin" -e '
+            const fs = require("node:fs");
+            const net = require("node:os").networkInterfaces();
+            if (fs.readlinkSync("/proc/self/ns/net") === process.argv[1]
+                || Object.keys(net).some(name => name !== "lo") || process.getuid() === 0)
+              process.exit(1);' "$host"
+          if test -z "$chrome"; then echo "BROWSER_SMOKE SKIPPED: No preinstalled Chrome/Chromium"; fi
+          sudo -n timeout --kill-after=5s 110s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$testdir" \
+            PATH=/usr/bin:/bin LANG=C.UTF-8 EVIDENCE_CHROME="$chrome" \
+            EVIDENCE_CHROME_PROFILE="$testdir/chrome" "$node_bin" --test tests/test_evidence_review.mjs

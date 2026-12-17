@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>OncoEvidence | Evidence review</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#results">Skip to evidence results</a>
+  <header class="masthead">
+    <div class="page mast-layout">
+      <span class="brand"><span class="brand-icon" aria-hidden="true">O</span> OncoEvidence</span>
+      <span class="site-label">Research prototype</span>
+    </div>
+  </header>
+  <main class="page">
+    <section class="intro" aria-labelledby="heading">
+      <p class="eyebrow">Literature discovery &amp; source verification</p>
+      <h1 id="heading">Evidence review workbench</h1>
+      <p>Find reports in a trial family, see which details match your scope, and check the exact location in the original source.</p>
+    </section>
+    <aside class="notice" aria-label="Use limitation"><strong>Research use only.</strong> Not a comprehensive literature search or a clinical decision tool. Catalog entries have not been adjudicated for clinical use. Do not enter patient information.</aside>
+    <div class="layout">
+      <div class="sidebar">
+        <fieldset class="pane modes">
+          <legend>Catalog</legend>
+          <label><input name="mode" type="radio" value="synthetic" checked> Synthetic walkthrough</label>
+          <label><input name="mode" type="radio" value="public"> Public reference metadata</label>
+          <p id="mode-note" class="muted"></p>
+        </fieldset>
+        <form id="filters" class="pane" aria-labelledby="filter-title">
+          <h2 id="filter-title">Define your scope</h2>
+          <p class="muted">Filters use exact catalog values. Unverified fields never count as a match.</p>
+          <label for="keyword">Report title, trial name, NCT or locator</label>
+          <input type="search" id="keyword" maxlength="80" autocomplete="off" placeholder="e.g. follow-up">
+          <div id="scope-fields"></div>
+          <div class="form-actions"><button type="submit" class="primary">Apply scope</button><button type="button" class="plain" id="reset">Reset</button></div>
+        </form>
+      </div>
+      <section id="results" class="results" aria-labelledby="result-title" tabindex="-1">
+        <div class="results-head"><div><p class="eyebrow">Search results</p><h2 id="result-title">Evidence reports</h2></div><button id="export" type="button" class="plain">Export search receipt</button></div>
+        <p id="receipt-note" class="visually-hidden">Includes only selected catalog filters, report metadata, and counts. Text you type is omitted.</p>
+        <p id="result-count" role="status" aria-live="polite"></p>
+        <p id="active-scope"></p>
+        <div id="unresolved"></div>
+        <section id="comparison" aria-labelledby="compare-title" class="comparison" hidden>
+          <div class="results-head"><h3 id="compare-title">Compare reports</h3><button type="button" class="plain" id="clear-compare">Clear selection</button></div>
+          <div id="compare-content" aria-live="polite"></div>
+        </section>
+        <div id="families"></div>
+        <noscript><p>This prototype needs JavaScript to filter its bundled offline catalog.</p></noscript>
+      </section>
+    </div>
+  </main>
+  <footer class="page footer">No accounts, patient records, or background network requests. Publisher links open the original source in a new tab.</footer>
+</body>
+</html>

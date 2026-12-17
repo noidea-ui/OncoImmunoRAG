@@ -18,7 +18,7 @@ class Gate(unittest.TestCase):
     ('different-bytes',dict(base,path='allow'),['Z'],True,[],1)]:
     aliases={k:k for k in 'ABZY'}
     if name=='aliased-collision': aliases['B']='Y'
-    reg=dump('reg',{'aliases':aliases,'reserved':held,'complete':True})
-    dump('rows',{'complete':complete,'items':[row]+extra})
+    inv=dump('rows',{'complete':complete,'items':[row]+extra})
+    reg=dump('reg',{'aliases':aliases,'reserved':held,'complete':True,'inventory_sha256':inv})
     p=subprocess.run([sys.executable,GATE,'allow',sig,'rows','reg',reg],cwd=d,capture_output=True,text=True)
     self.assertEqual(p.returncode,expected,name);self.assertFalse(p.stderr,name)

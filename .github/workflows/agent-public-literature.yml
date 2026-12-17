@@ -1,0 +1,46 @@
+name: Public literature HR reference pilot
+on:
+  push:
+    branches: ['dot/public-literature-hr-pilot']
+
+permissions:
+  contents: read
+
+jobs:
+  scope-and-reference-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check committed scope against reviewed base and work order
+        run: >-
+          python scripts/agent_check.py docs/tasks/T-public-literature-hr.json
+          --base a8c0e3d650e2e3ffe1353adec21f47e6f4df6a94
+          --order-blob ad82625bd67ce12914b9c030dd47a2e66e1f935c
+      - name: Validate baseline and curated reference cases
+        env:
+          PYTHONPATH: src:tests
+        run: |
+          python - <<'PY'
+          import unittest
+          modules = (
+              "test_agent_check", "test_agent_evidence",
+              "test_agent_subgroup_pilot", "test_agent_evidence_matcher",
+              "test_agent_public_literature",
+          )
+          suite = unittest.TestSuite()
+          for name in modules:
+              tests = unittest.defaultTestLoader.loadTestsFromName(name)
+              if not tests.countTestCases():
+                  raise SystemExit(f"No tests found: {name}")
+              suite.addTests(tests)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          passed = result.wasSuccessful() and not result.skipped and not result.expectedFailures
+          raise SystemExit(0 if passed else 1)
+          PY

@@ -1,0 +1,16 @@
+{
+  "task": "T-public-literature-hr",
+  "goal": "Compare file-only and exact-scope HR guards against eight public aggregate facts and directed swaps; do not ingest or distribute source material or modify the application.",
+  "base": "a8c0e3d650e2e3ffe1353adec21f47e6f4df6a94",
+  "allow": [
+    "tests/fixtures/public-literature-hr.json",
+    "tests/test_agent_public_literature.py",
+    "docs/public-literature-hr-pilot.md",
+    "docs/tasks/T-public-literature-hr.json",
+    ".github/workflows/agent-public-literature.yml"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

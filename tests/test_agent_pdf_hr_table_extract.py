@@ -178,6 +178,57 @@ class TableExtractorTests(unittest.TestCase):
                                   + row(40, label, estimate, "-"))
                 self.assertEqual([r["ci_level_pct"] for r in rows], [expected])
 
+    def test_split_header_binds_only_adjacent_exact_columns(self):
+        cells = row(0, "", "Treatment Alpha", "Treatment Beta", "Comparator Gamma")
+        cells += row(10, "Overall Survival1", "N=21", "N=22", "N=23")
+        cells += row(20, "Hazard ratio3 (95% CI)", "0.66 (0.50, 0.90)", "-", "-")
+        cells += row(30, "Progression-Free Survival1,2", "N=21", "N=22", "N=23")
+        cells += row(40, "Hazard ratio³ (95% CI)", "-", "0.75 (0.60, 0.90)", "-")
+        stages = {}
+        out = parse_table(cells, (0, 0, 320, 100), "test-doc", 12, "6", "Unknown scope", stages=stages)
+        self.assertEqual([(r["arm"], r["endpoint"], r["hr"]) for r in out],
+                         [("arm-1", "os", "0.66"), ("arm-2", "pfs", "0.75")])
+        self.assertEqual(stages["header_mode"], "split_row")
+        self.assertEqual((stages["endpoint_rows"], stages["ci_cells"], stages["arm_bound_cells"]),
+                         (2, 2, 2))
+        for r in out:
+            for field in ("trial", "trial_id", "population", "comparison"):
+                self.assertIsNone(r[field])
+
+    def test_split_header_refuses_missing_misaligned_collapsed_or_extra_columns(self):
+        header = row(0, "", "Treatment Alpha", "Treatment Beta", "Comparator Gamma")
+        counts = row(10, "Overall Survival", "N=21", "N=22", "N=23")
+        values = row(20, "Hazard ratio3", "0.66 (0.50, 0.90)", "-", "-")
+        for bad in (
+            header + row(10, "Overall Survival", "N=21", "-", "N=23"),
+            header + row(10, "Overall Survival", "N=21", "N=0", "N=23"),
+            header + [counts[0], cell(82, 10, 160, 20, "N=21"), *counts[2:]],
+            header + [counts[0], cell(80, 10, 240, 20, "N=21 N=22"), counts[3]],
+            header + [*counts, cell(320, 10, 390, 20, "N=24")],
+            [*header[:2], cell(160, 0, 320, 10, "Treatment Beta and Gamma")] + counts,
+            [*header[:2], cell(158, 0, 240, 10, "Treatment Beta"), header[3]] + counts,
+            header + [cell(0, 7, 80, 8, "unrelated subtitle")] + counts,
+            header + row(13, "Overall Survival", "N=21", "N=22", "N=23"),
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.parse(bad + values), [])
+
+    def test_unrelated_group_stops_band_and_prose_is_not_a_label(self):
+        cells = headers() + row(15, "Overall Survival2", "", "", "")
+        cells += row(25, "Hazard ratio 2025", "0.66 (0.50, 0.90)", "-", "-")
+        cells += row(35, "Hazard ratio improved in this group", "0.66 (0.50, 0.90)", "-", "-")
+        cells += row(45, "Median", "0.50 (0.40, 0.70)", "-", "-")
+        cells += row(55, "Hazard ratio³", "0.62 (0.50, 0.90)", "-", "-")
+        cells += row(65, "Objective Response Rate1,2,7", "", "", "")
+        cells += row(75, "Hazard ratio3", "0.77 (0.50, 0.90)", "-", "-")
+        cells += row(85, "Progression-Free Survival1,2", "", "", "")
+        cells += row(95, "Hazard ratio3", "0.73 (0.50, 0.90)", "-", "-")
+        self.assertEqual([(r["endpoint"], r["hr"]) for r in self.parse(cells)],
+                         [("os", "0.62"), ("pfs", "0.73")])
+        self.assertIsNone(endpoint("Overall survival improved"))
+        self.assertIsNone(endpoint("OS2025"))
+        self.assertEqual(endpoint("EFS¹,²"), "efs")
+
     def test_strict_value_syntax(self):
         self.assertEqual(values("1.2 [1.01 to 2.3]"), ("1.2", "1.01", "2.3"))
         for raw in ("nan (0.1, 0.9)", "0.6 (0.7, 0.9)", "0.0 (0.0, 0.9)", "0.5 (0.2, 0.6)%"):

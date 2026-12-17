@@ -1,0 +1,17 @@
+{
+  "task": "T-pdf-hr-split-header",
+  "goal": "Bind immediately adjacent treatment-name and endpoint sample-size rows by proven cell geometry, recognize bounded footnote markers, and publish scalar-only open-development stages.",
+  "base": "ebdb70751003fc33922aaf819a4618424d1285d7",
+  "allow": [
+    "scripts/pdf_hr_table_extract.py",
+    "tests/test_agent_pdf_hr_table_extract.py",
+    "scripts/agent_pdf_hr_heldout.py",
+    ".github/workflows/agent-pdf-hr-heldout.yml",
+    "docs/pdf-hr-table-development.md",
+    "docs/tasks/T-pdf-hr-split-header.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

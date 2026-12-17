@@ -85,11 +85,40 @@ def candidate(row: object, source_id: str, page_num: int) -> dict[str, Any]:
     return row
 
 
+GRID_STAGE_KEYS = (
+    "grid_cells", "grid_rows", "header_arms", "endpoint_rows", "hr_labeled_rows",
+    "hr_banded_rows", "ci_cells", "arm_bound_cells", "records",
+)
+PAGE_STAGE_KEYS = ("caption_count", "grid_count")
+
+
+def geometry_stage(row: dict, source_id: str, page: int) -> dict[str, Any]:
+    """Publish only validated stage counts and structural identifiers, never cell text."""
+    if row["document"] != source_id or row["page"] != page:
+        raise BenchmarkError("stage source or page mismatch")
+    out = {"kind": "geometry_stage", "mode": "geometry", "source_id": source_id, "page": page}
+    keys = PAGE_STAGE_KEYS
+    if "table" in row:
+        if (re.fullmatch(r"[0-9]{1,4}[A-Za-z]?", row["table"]) is None
+                or row["header_mode"] not in {"none", "same_row", "split_row"}):
+            raise BenchmarkError("invalid stage table or header mode")
+        out["table"] = row["table"]
+        out["header_mode"] = row["header_mode"]
+        keys = GRID_STAGE_KEYS
+    for key in keys:
+        count = row[key]
+        if type(count) is not int or not 0 <= count <= 10000:
+            raise BenchmarkError("invalid stage count")
+        out[key] = count
+    return out
+
+
 def geometry(path: Path, source_id: str) -> list[dict[str, Any]]:
     import pdfplumber
     from pdf_hr_table_extract import page_tables
 
     rows: list[dict[str, Any]] = []
+    stages: list[dict[str, Any]] = []
     text_pages = 0
     tables = 0
     with pdfplumber.open(path) as pdf:
@@ -103,6 +132,10 @@ def geometry(path: Path, source_id: str) -> list[dict[str, Any]]:
             near = pages[max(0, idx - 2):idx]
             found, diag = page_tables(page, near, source_id)
             tables += sum("table" in item for item in diag)
+            stages.extend(geometry_stage(item, source_id, idx + 1) for item in diag
+                          if "table" in item or item["caption_count"] or item["grid_count"])
+            if len(stages) > 2 * MAX_CANDIDATES:
+                raise BenchmarkError("geometry stage count exceeded; no sample or truncation")
             for row in found:
                 rows.append({"kind": "candidate", "mode": "geometry",
                              "source_id": source_id, **candidate(row, source_id, idx + 1)})
@@ -113,7 +146,7 @@ def geometry(path: Path, source_id: str) -> list[dict[str, Any]]:
     return [{"kind": "mode", "source_id": source_id, "mode": "geometry",
              "counts": {"physical_pages": total, "scanned_pages": total,
                         "nonempty_text_pages": text_pages, "tables_with_caption": tables,
-                        "candidates": len(rows), "errors": 0}}, *rows]
+                        "candidates": len(rows), "errors": 0}}, *stages, *rows]
 
 
 def legacy(path: Path, source_id: str) -> list[dict[str, Any]]:

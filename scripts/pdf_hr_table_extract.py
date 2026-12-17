@@ -19,7 +19,14 @@ VALUE = re.compile(
     rf"{CI_UNIT}\s*[:=,]?\s*)?({NUMBER})\s*(?:,|[-–—−]|\bto\b)\s*"
     rf"({NUMBER})\s*[\])]\s*$", re.I
 )
-HR = re.compile(r"^(?:hazard\s+ratio\b|\bHR\b)", re.I)
+NUMBERED_MARK = r"(?:[1-9](?:\s*,\s*[1-9]){0,3}|[⁰¹²³⁴⁵⁶⁷⁸⁹](?:\s*,\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]){0,3})"
+SYMBOL_MARK = r"(?:[†‡*¶§#Þß]+(?:\s*,\s*[†‡*¶§#Þß]+){0,3}|\^[a-z])"
+MARK = rf"(?:{NUMBERED_MARK}|{SYMBOL_MARK})"
+HR = re.compile(
+    rf"^(?:hazard\s+ratio|HR)\s*(?:{MARK}|[a-z])?"
+    rf"(?:\s*\([^()]{{1,60}}\)\s*(?:{MARK}|[a-z])?)?$",
+    re.I,
+)
 OTHER_METRIC = re.compile(r"^(?:median|p[- ]?value|events|death|response|rate)\b", re.I)
 ARM_EVIDENCE = re.compile(r"(?:\bn\s*=\s*\d+|\b\d+(?:\.\d+)?\s*mg\b|\bplacebo\b)", re.I)
 DOSE = re.compile(r"\b(\d+(?:\.\d+)?)\s*mg\s*/\s*(kg|m[²2])\b", re.I)
@@ -45,19 +52,26 @@ COMPARE = re.compile(
     r"compared\s+(?:to|with)\s+([A-Za-z][A-Za-z0-9 +.-]{0,40}?)\s*\)", re.I
 )
 ENDPOINT_BANDS = {
-    "os": re.compile(r"^(?:Overall Survival|OS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I),
-    "pfs": re.compile(
-        r"^(?:Progression[- ]free Survival|PFS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I
-    ),
-    "dfs": re.compile(
-        r"^(?:Disease[- ]free Survival|DFS)(?:[A-Za-z]|\^[A-Za-z])?(?=$|[\s(:])", re.I
-    ),
+    key: re.compile(
+        rf"^(?:{short}\s*(?:{MARK})?|{name}(?:\s*\(\s*{short}\s*\))?"
+        rf"\s*(?:{MARK}|[a-z])?)$",
+        re.I,
+    )
+    for key, short, name in (
+        ("os", "OS", r"Overall Survival"),
+        ("pfs", "PFS", r"Progression[- ]Free Survival"),
+        ("dfs", "DFS", r"Disease[- ]Free Survival"),
+        ("efs", "EFS", r"Event[- ]Free Survival"),
+    )
 }
-EFS_BAND = re.compile(
-    r"^(?:EFS|Event[- ]Free Survival(?:\s*\(\s*EFS\s*\))?)"
-    r"\s*(?:[†‡*¶§#¹²³⁴⁵⁶⁷⁸⁹⁰]+|\^[a-z])?$",
+NON_HR_BAND = re.compile(
+    r"^(?:Objective Response Rate|Overall Response Rate|Duration of Response|"
+    r"Pathologic Complete Response|Safety)(?:\s*\((?:ORR|DOR|pCR)\))?"
+    rf"\s*(?:{MARK}|[a-z])?$",
     re.I,
 )
+STANDALONE_N = re.compile(r"^N\s*=\s*[1-9][0-9]{0,8}$", re.I)
+ALIGN_TOLERANCE = 1.5
 PFS_ASSESSOR = re.compile(
     r"(?:\bPFS\b|progression[- ]free\s+survival)[^.]{0,70}?"
     r"(?:assessed|reviewed)\s+by\s+(?:an?\s+)?(?:BICR\b|blinded independent central review\b)", re.I
@@ -87,8 +101,6 @@ def slug(text: str) -> str:
 
 def endpoint(text: str) -> str | None:
     text = compact(text)
-    if EFS_BAND.fullmatch(text):
-        return "efs"
     return next((key for key, pattern in ENDPOINT_BANDS.items() if pattern.match(text)), None)
 
 
@@ -135,6 +147,44 @@ def header_arms(rows: list[list[Cell]], table_box: Box) -> list[Arm]:
         if len({arm.key for arm in arms}) == len(arms):
             return arms
     return []
+
+
+def split_header_arms(rows: list[list[Cell]], table_box: Box) -> list[Arm]:
+    """Pair only immediately adjacent name cells and first endpoint N cells."""
+    first = next((i for i, row in enumerate(rows) if row
+                  and row[0].box[0] - table_box[0] <= ALIGN_TOLERANCE
+                  and endpoint(row[0].text)), None)
+    if first is None or first == 0:
+        return []
+    band = rows[first]
+    titles = [cell for cell in rows[first - 1] if cell.box[0] > table_box[0] + ALIGN_TOLERANCE]
+    counts = band[1:]
+    if len(titles) < 2 or len(titles) != len(counts):
+        return []
+    labels = [compact(cell.text) for cell in titles]
+    if (len({label.casefold() for label in labels}) != len(labels)
+            or any(not re.search(r"[A-Za-z]{3}", label) or HR.match(label)
+                   or endpoint(label) or STANDALONE_N.fullmatch(label) for label in labels)
+            or any(not STANDALONE_N.fullmatch(compact(cell.text)) for cell in counts)):
+        return []
+    for group in (titles, counts):
+        if (any(width(cell.box) <= 2 * ALIGN_TOLERANCE for cell in group)
+                or any(overlap(a.box, b.box) > 0 for a, b in zip(group, group[1:]))):
+            return []
+    if any(overlap(band[0].box, item.box) > 0 for item in counts):
+        return []
+    arms = []
+    for index, (title, count, label) in enumerate(zip(titles, counts, labels, strict=True), 1):
+        aligned = [
+            other for other in counts
+            if abs(title.box[0] - other.box[0]) <= ALIGN_TOLERANCE
+            and abs(title.box[2] - other.box[2]) <= ALIGN_TOLERANCE
+            and abs(title.box[3] - other.box[1]) <= ALIGN_TOLERANCE
+        ]
+        if len(aligned) != 1 or aligned[0] is not count:
+            return []
+        arms.append(Arm(title.box, label, arm_key(label, index)))
+    return arms if len({arm.key for arm in arms}) == len(arms) else []
 
 
 def assign_arm(box: Box, arms: list[Arm]) -> str | None:
@@ -238,11 +288,17 @@ def cell_pairs(row: list[Cell], next_row: list[Cell]) -> Iterable[tuple[Cell, tu
 def parse_table(
     cells: list[Cell], box: Box, document: str, page: int, table: str, caption: str,
     context: str = "", foot: str = "", registry_lines: Iterable[tuple[int, str]] = (),
+    stages: dict[str, int | str] | None = None,
 ) -> list[dict[str, Any]]:
     rows = row_lines(cells)
     arms = header_arms(rows, box)
+    header_mode = "same_row" if arms else "none"
     if not arms:
-        return []
+        arms = split_header_arms(rows, box)
+        if arms:
+            header_mode = "split_row"
+    stage = {"header_mode": header_mode, "header_arms": len(arms), "endpoint_rows": 0,
+             "hr_labeled_rows": 0, "hr_banded_rows": 0, "ci_cells": 0, "arm_bound_cells": 0}
     trial, registry, registry_page = find_trial(caption, registry_lines, page)
     cohort = population(caption)
     band = None
@@ -253,16 +309,27 @@ def parse_table(
         label = compact(row[0].text)
         if recognized := endpoint(label):
             band = recognized
+            stage["endpoint_rows"] += 1
             continue
-        if not band or not HR.match(label) or OTHER_METRIC.match(label):
+        if NON_HR_BAND.fullmatch(label):
+            band = None
             continue
+        if not HR.match(label) or OTHER_METRIC.match(label):
+            continue
+        stage["hr_labeled_rows"] += 1
+        if not band:
+            continue
+        stage["hr_banded_rows"] += 1
         following = rows[i + 1] if i + 1 < len(rows) else []
         if following and (OTHER_METRIC.match(compact(following[0].text))
-                          or HR.match(compact(following[0].text)) or endpoint(following[0].text)):
+                          or HR.match(compact(following[0].text)) or endpoint(following[0].text)
+                          or NON_HR_BAND.fullmatch(compact(following[0].text))):
             following = []
         weighted: dict[str, list[tuple[Cell, tuple[str, ...]]]] = {}
         for cell, nums in cell_pairs(row, following):
+            stage["ci_cells"] += 1
             if key := assign_arm(cell.box, arms):
+                stage["arm_bound_cells"] += 1
                 weighted.setdefault(key, []).append((cell, nums))
         # Do not silently select one competing value for the same arm in the same row.
         for key, found in weighted.items():
@@ -283,6 +350,8 @@ def parse_table(
                 "analysis_time": None,
                 "bbox": [round(x, 1) for x in cell.box],
             })
+    if stages is not None:
+        stages.update(stage)
     return out
 
 
@@ -324,16 +393,17 @@ def page_tables(
         end = min((cap[1] for cap in caps if cap[0] > idx), default=box[3] + 90)
         foot = " ".join(line["text"] for line in lines if box[3] - 1 <= line["top"] < end)
         same_page_lines = [(page.page_number, line["text"]) for line in lines[:idx]]
+        stages: dict[str, int | str] = {}
         result = parse_table(cells, box, document, page.page_number, number, caption,
-                             context + " " + before, foot, [*registry_lines, *same_page_lines])
+                             context + " " + before, foot, [*registry_lines, *same_page_lines],
+                             stages)
         records.extend(result)
         groups = [len(row) for row in row_lines(cells)]
         shapes.append({
             "document": document, "page": page.page_number, "table": number,
             "grid_cells": len(cells), "grid_rows": len(groups),
             "median_cells_per_row": median(groups) if groups else 0,
-            "header_arms": len(header_arms(row_lines(cells), box)),
-            "visible_hr_row_labels": sum(bool(HR.match(compact(cell.text))) for cell in cells),
+            **stages,
             "records": len(result),
         })
     shapes.append({"document": document, "page": page.page_number,

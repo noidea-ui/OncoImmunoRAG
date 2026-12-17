@@ -1,0 +1,15 @@
+{
+  "task": "T-spl-fresh-controls",
+  "goal": "After frozen fresh predictions, verify the two independently assessed structural references and test the actual frozen comparator with sibling-cell substitutions. Keep artificial metadata tests separate, do not infer same-trial attribution from null identifiers, and do not rerun or rescore the fresh blind benchmark.",
+  "allow": [
+    ".github/workflows/agent-spl-fresh-controls.yml",
+    "scripts/agent_spl_fresh_controls.py",
+    "tests/fixtures/public-spl-fresh-controls.json",
+    "docs/tasks/T-spl-fresh-controls.json"
+  ],
+  "base": "51ebad17836a3b08ed3833113270a6c72e8f6686",
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

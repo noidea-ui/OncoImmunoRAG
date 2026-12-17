@@ -1,0 +1,63 @@
+{
+  "stage_a_run": 50040883009,
+  "stage_a_frozen_jsonl_sha256": "a4c0376116d392b8c71743037f81417246d68e6bd5933903ceeb494e000c902d",
+  "original_gold_commitment": "984b55720435373c91d13ab18c5c21efb26e2f6de3760c5ee488c4d3a82169d0",
+  "frozen_extractor": "3467a6776b55f522f775a32088abe55111e7a960",
+  "observed_a_payload": [
+    "{\"count\":0,\"expected_set\":\"aaeaef94-f3f5-4367-8ea2-b181d7be2da8\",\"expected_version\":28,\"fingerprint\":\"observed\",\"id\":\"Y1\",\"identity\":{\"document\":\"9466e642-f230-43f3-b78e-5a432fa040ee\",\"effective\":\"20260701\",\"set_id\":\"aaeaef94-f3f5-4367-8ea2-b181d7be2da8\",\"version\":28,\"xml_sha256\":\"0964fa9a8ad959641d7efbd1fabeb0682b8dd048757011c2c548b174a7ee8066\",\"zip_sha256\":\"1f5b148e7f14959668f6033b23f0d22a6fe2d9c7f03f951a73d45f5413e52675\"},\"status\":\"abstain\",\"type\":\"source\"}",
+    "{\"count\":2,\"expected_set\":\"741ff3e3-dc1a-45a6-84e5-2481b27131aa\",\"expected_version\":38,\"fingerprint\":\"observed\",\"id\":\"Y2\",\"identity\":{\"document\":\"0142c57f-6211-4638-8c48-c215686871b8\",\"effective\":\"20250710\",\"set_id\":\"741ff3e3-dc1a-45a6-84e5-2481b27131aa\",\"version\":38,\"xml_sha256\":\"e9d8a53fd857ca32a7bbeb95cf565e7ac56d9126d92f0f3ce88f6f9fda4a77c9\",\"zip_sha256\":\"c126ee26a01fc09c2d95ffb6b3cea77a21190e6e3ddd30cd9f0c68ab7a4da73e\"},\"status\":\"ok\",\"type\":\"source\"}",
+    "{\"id\":\"Y2\",\"record\":{\"assessor\":null,\"bounds\":null,\"caption_sha256\":\"553ba21348b0ca4119ba2416d38f07153da32e9cbdc5b5fb0ae92e6c6b23e94a\",\"cell\":2,\"ci_level\":\"95\",\"ci_lower\":\"0.22\",\"ci_upper\":\"0.41\",\"colspan\":2,\"column\":2,\"contrast_order\":null,\"endpoint\":\"PFS\",\"endpoint_row\":1,\"header_evidence\":[{\"colspan\":1,\"column\":2,\"sha256\":\"ecbfce34b2bcd71697a711b575e8d1102d03386338148d1750687671f1c7a671\"},{\"colspan\":1,\"column\":3,\"sha256\":\"e336988b31ea24a1fb071a1c95de8a015481953d10092362dd5e8fdccc4cbcb0\"}],\"hr\":\"0.30\",\"hr_direction\":null,\"population\":null,\"registry\":null,\"row\":4,\"section\":51,\"table\":20,\"table_child\":5,\"text\":1},\"type\":\"candidate\"}",
+    "{\"id\":\"Y2\",\"record\":{\"assessor\":null,\"bounds\":null,\"caption_sha256\":\"553ba21348b0ca4119ba2416d38f07153da32e9cbdc5b5fb0ae92e6c6b23e94a\",\"cell\":2,\"ci_level\":\"95\",\"ci_lower\":\"0.54\",\"ci_upper\":\"1.00\",\"colspan\":2,\"column\":2,\"contrast_order\":null,\"endpoint\":\"OS\",\"endpoint_row\":6,\"header_evidence\":[{\"colspan\":1,\"column\":2,\"sha256\":\"ecbfce34b2bcd71697a711b575e8d1102d03386338148d1750687671f1c7a671\"},{\"colspan\":1,\"column\":3,\"sha256\":\"e336988b31ea24a1fb071a1c95de8a015481953d10092362dd5e8fdccc4cbcb0\"}],\"hr\":\"0.74\",\"hr_direction\":null,\"population\":null,\"registry\":null,\"row\":9,\"section\":51,\"table\":20,\"table_child\":5,\"text\":1},\"type\":\"candidate\"}"
+  ],
+  "reference": {
+    "kind": "independent_public_scalar_and_hash_reference",
+    "source": "Y2",
+    "display_table": 20,
+    "public_trial_registry": "NCT01874353",
+    "locator": {
+      "table": 20,
+      "section": 51,
+      "text": 1,
+      "table_child": 5
+    },
+    "caption_sha256": "553ba21348b0ca4119ba2416d38f07153da32e9cbdc5b5fb0ae92e6c6b23e94a",
+    "header_evidence": [
+      {
+        "column": 2,
+        "colspan": 1,
+        "sha256": "ecbfce34b2bcd71697a711b575e8d1102d03386338148d1750687671f1c7a671"
+      },
+      {
+        "column": 3,
+        "colspan": 1,
+        "sha256": "e336988b31ea24a1fb071a1c95de8a015481953d10092362dd5e8fdccc4cbcb0"
+      }
+    ],
+    "cells": [
+      {
+        "endpoint": "PFS",
+        "endpoint_row": 1,
+        "row": 4,
+        "cell": 2,
+        "column": 2,
+        "colspan": 2,
+        "hr": "0.30",
+        "ci_lower": "0.22",
+        "ci_upper": "0.41",
+        "ci_level": "95"
+      },
+      {
+        "endpoint": "OS",
+        "endpoint_row": 6,
+        "row": 9,
+        "cell": 2,
+        "column": 2,
+        "colspan": 2,
+        "hr": "0.74",
+        "ci_lower": "0.54",
+        "ci_upper": "1.00",
+        "ci_level": "95"
+      }
+    ]
+  }
+}

@@ -9,7 +9,6 @@ const sections=["development","index","qa"];
 const strength=new Set(["nct","doi","pmid"]);
 const weak=new Set(["alias","study_code"]);
 const limit=2_000_000;
-const own=(o,k)=>Object.hasOwn(o,k);
 const safeId=(v)=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(v);
 const digest=(bytes)=>createHash("sha256").update(bytes).digest("hex");
 function shape(o,keys,msg) {
@@ -129,25 +128,30 @@ export function audit(candidateBytes,inventoryBytes) {
     const linked=full(f), hardened=linked.conflict?strong(f):linked;
     const verified=hardened.conflict?nctOnly(f):hardened;
     const known=[],cited=[],unknown=[],ambiguous=[];
+    const totals={known:0,cited_only:0,unknown:0,ambiguous:0};
+    const evidenceLimit=25;
     for(const n of linked.prev.keys()) {
       if(n<familyCount) continue;
       const row=rows[n];
       const accepted=verified.prev.has(n);
+      const category=!accepted?"ambiguous":row.provenance==="used"||row.provenance==="indexed"?"known":row.provenance==="cited-only"?"cited_only":"unknown";
+      totals[category]++;
+      if(totals[category]>evidenceLimit) continue;
       const selected=accepted?verified:linked;
       const evidence=pathTo(n,selected.prev);
       const hop={section:row.role,record_id:row.id,provenance:row.provenance,
         match:evidence.length===1?"direct":"connected",identifier_types:evidence};
-      if(!accepted) ambiguous.push(hop);
-      else if(row.provenance==="used"||row.provenance==="indexed") known.push(hop);
-      else if(row.provenance==="cited-only") cited.push(hop);
+      if(category==="ambiguous") ambiguous.push(hop);
+      else if(category==="known") known.push(hop);
+      else if(category==="cited_only") cited.push(hop);
       else unknown.push(hop);
     }
     const identityIncomplete=family.identity!=="complete"||![...family.tokens.values()].some(k=>strength.has(k));
     const blockers={inventory_incomplete:incomplete,identity_incomplete:identityIncomplete,
-      unresolved_identifier_conflict:linked.conflict,matched_unknown_provenance:unknown.length>0};
-    const blocked=identityIncomplete||incomplete.length||linked.conflict||unknown.length;
-    const status=known.length?"known_overlap":blocked?"cannot_rule_out":cited.length?"cited_only":"no_known_overlap";
-    results.push({family_id:family.id,status,blockers,known,cited_only:cited,unknown,ambiguous});
+      unresolved_identifier_conflict:linked.conflict,matched_unknown_provenance:totals.unknown>0};
+    const blocked=identityIncomplete||incomplete.length||linked.conflict||totals.unknown;
+    const status=totals.known?"known_overlap":blocked?"cannot_rule_out":totals.cited_only?"cited_only":"no_known_overlap";
+    results.push({family_id:family.id,status,blockers,match_counts:totals,evidence_limit_per_category:evidenceLimit,known,cited_only:cited,unknown,ambiguous});
   }
   const counts={known_overlap:0,cited_only:0,cannot_rule_out:0,no_known_overlap:0};
   for(const r of results) counts[r.status]++;

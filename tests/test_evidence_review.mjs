@@ -132,3 +132,24 @@ test("receipt records exact chosen report filters and not literal search input",
   assert.equal(receipt.literal_search_included, false);
   assert.ok(!JSON.stringify(receipt).includes(" FOLLOW-Up  "));
 });
+
+test("public navigation is article-level and a panel label never becomes an invented deep link", () => {
+  for (const row of catalog.public) {
+    const n = app.navigation(row);
+    assert.equal(n.href, row.url); assert.equal(n.destination, "article");
+    assert.equal(n.nativeFigureVerified, false); assert.ok(!new URL(n.href).hash);
+    assert.ok(n.hint.includes(row.locator) && n.hint.includes(row.population) && n.hint.includes(row.endpoint));
+  }
+  const ev = catalog.public.find(x => x.key === "ev302-f3b");
+  assert.equal(app.navigation(ev).figure, "Figure 3");
+  assert.equal(app.navigation(ev).locator, "Figure 3B");
+  for (const patch of [{doi:"wrong"}, {nct:"NCT02632409"}, {key:"ev302-f3a"},
+    {id:"cm274-jco-expanded"}, {locator:"Figure 3D"}, {population:"Without liver metastases"},
+    {endpoint:"Progression-free survival (BICR)"}, {url:ev.url+"#fig3"}, {url:catalog.public.at(-1).url}])
+    assert.equal(app.navigation({...ev,...patch}), null);
+  assert.ok(catalog.synthetic.every(row => app.navigation(row) === null));
+  const rr = app.makeReceipt(catalog, app.review(catalog,"public"));
+  for (const row of rr.families.flatMap(g => g.locations)) {
+    assert.equal(row.destination_level,"article"); assert.equal(row.native_figure_link_verified,false);
+  }
+});

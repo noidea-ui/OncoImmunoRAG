@@ -1,7 +1,7 @@
 name: Evidence review prototype offline checks
 on:
   push:
-    branches: ['dot/evidence-review-report-scope']
+    branches: ['dot/evidence-review-native-anchor']
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 7
     env:
       BASE: '8aef012d4fa0e8c06cf02ddf5080baab241cd8b2'
-      PARENT: '16e1eb6ac64498a3ea216354a33ed542385c0e49'
+      PARENT: '9ff73d87d89ef716a7424c8d1e3a973e2420a03f'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -34,8 +34,6 @@ jobs:
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
           M	demo/evidence-review/app.js
-          M	demo/evidence-review/index.html
-          M	demo/evidence-review/styles.css
           M	docs/evidence-review.md
           M	tests/test_evidence_review.mjs
           EOF
@@ -66,6 +64,21 @@ jobs:
           fi
           work="$(mktemp -d "$RUNNER_TEMP/oe-browser.XXXXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
+          mkdir "$work/site"
+          cp demo/evidence-review/{index.html,styles.css,app.js,catalog.js} "$work/site/"
+          sed -i '/<script defer src="app.js"><\/script>/a\  <script defer src="exercise.js"></script>' "$work/site/index.html"
+          cat >"$work/site/exercise.js" <<'JS'
+          const publicMode = document.querySelector("input[name=mode][value=public]");
+          publicMode.click();
+          const cards = [...document.querySelectorAll("article[data-location]")];
+          const target = cards.find(e => e.dataset.location === "ev302-f3b");
+          if (cards.length === 8 && cards.every(e => {
+            const a = e.querySelector("a.source-link");
+            return a && a.textContent.includes("Open article") && !a.hash && e.textContent.includes("No verified direct figure or panel link.");
+          }) && target?.textContent.includes("Figure 3B (With liver metastases; Overall survival)")) {
+            document.body.dataset.navigationCheck = "article-only-pass";
+          }
+          JS
           host="$(readlink /proc/self/ns/net)"
           if ! sudo -n timeout --kill-after=5s 30s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -75,19 +88,14 @@ jobs:
               exec "$2" --headless --no-sandbox --no-first-run --disable-gpu \
                 --disable-background-networking --disable-sync --no-default-browser-check \
                 --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "$4"
-            ' bash "$host" "$chrome" "$work" "file://$GITHUB_WORKSPACE/demo/evidence-review/index.html" \
+            ' bash "$host" "$chrome" "$work" "file://$work/site/index.html" \
             >"$work/rendered.html" 2>"$work/chrome.log"; then
             echo "::warning::BROWSER_RENDER_UNVERIFIED Chrome could not dump DOM in the offline runner"
             tail -c 2600 "$work/chrome.log" || true
             exit 1
           fi
-          if ! grep -Fq '4 report(s) · 5 catalog entry/entries · 2 explicit registry family group(s)' "$work/rendered.html" ||
-             ! grep -Fq 'data-location="demo-a2-marker"' "$work/rendered.html" ||
-             ! grep -Fq 'id="scope-cutoff"' "$work/rendered.html" ||
-             ! grep -Fq 'id="scope-version"' "$work/rendered.html" ||
-             grep -Eq '<details[^>]*id="report-scope"[^>]*[[:space:]]open([[:space:]]|=|>)' "$work/rendered.html"; then
-            echo "::warning::BROWSER_RENDER_UNVERIFIED Required initial render and collapsed scope markers did not match"
-            tail -c 2600 "$work/chrome.log" || true
+          if ! grep -Fq 'data-navigation-check="article-only-pass"' "$work/rendered.html"; then
+            echo "::warning::BROWSER_RENDER_UNVERIFIED Public source cards did not match"
             exit 1
           fi
-          echo "BROWSER_RENDER_PASS Bundled scripts rendered synthetic counts, marker and collapsed report fields. No interaction claim."
+          echo "BROWSER_NAVIGATION_PASS Eight rendered article links, no guessed fragments; EV-302 panel B visible."

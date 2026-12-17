@@ -1,0 +1,16 @@
+{
+  "task": "T-evidence-matcher",
+  "goal": "Test exact structured HR scope and atomic anchor matching with synthetic inputs only; do not connect to application retrieval or grading.",
+  "base": "4473746d5fd3d7cb08da8f57bca3da99ff0206da",
+  "allow": [
+    "src/grading/evidence_matcher.py",
+    "tests/test_agent_evidence_matcher.py",
+    "docs/evidence-matcher-experiment.md",
+    "docs/tasks/T-evidence-matcher.json",
+    ".github/workflows/agent-evidence-matcher.yml"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

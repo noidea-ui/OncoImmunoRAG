@@ -21,7 +21,14 @@ from xml.parsers import expat
 NS = "{urn:hl7-org:v3}"
 SET = "6fa682c9-a312-4932-9831-f286908660ee"
 MIB = 1024 * 1024
-PINS = None  # Bootstrap only. Replace after independent inspection of source identity.
+PINS = {
+    "set_id": "6fa682c9-a312-4932-9831-f286908660ee",
+    "version": 46,
+    "document": "5b446dd5-87df-4566-9ab9-bd7d1e3feebe",
+    "effective": "20261013",
+    "xml_sha256": "810bcef355ea8edfedf55687ee2b2323ba46343f3121b2933528a91bab676fb9",
+    "zip_sha256": "709248361ab65977a3bbbe8c3cf9f716a42f3dc4ee03c4e4f4e3deddf4b9273e"
+}
 Node = ET.Element
 
 
@@ -227,20 +234,28 @@ def main(path: Path, host: str) -> None:
     print(json.dumps(dict(identity=identity, isolated=True, pinned=PINS is not None)))
     if PINS is not None:
         require(PINS == identity, "pin_mismatch")
-    if PINS is None:
-        for i, t in enumerate(root.iter(NS + "table"), 1):
-            if not re.search(r"(?i)\btecentriq\b", visible(t)) or not re.search(
-                    r"(?i)\bplacebo\b", visible(t)):
-                continue
-            if "201" not in visible(t) or "202" not in visible(t):
-                continue
-            print(json.dumps(dict(candidate=i, caption=len(t.findall(NS + "caption")),
-                                  rows=[[c.get("colspan", "-")[:2]
-                                         if c.get("colspan", "1").isdigit() else "?"
-                                         for c in r][:8]
-                                        for r in list(t.iter(NS + "tr"))[:24]],
-                                  notes=len(list(t.iter(NS + "footnote"))),
-                                  refs=len(list(t.iter(NS + "footnoteRef"))))))
+    target = tables(root)[33][3]
+    for i, el in enumerate(target.iter(), 1):
+        if el.tag in (NS + "footnote", NS + "footnoteRef"):
+            vals = {k: v if re.fullmatch(r"[a-zA-Z0-9._:#-]{1,120}", v) else "invalid"
+                    for k, v in el.attrib.items() if k.lower() in ("id", "idref")}
+            print("note_id", i, el.tag == NS + "footnote", len(el.attrib), vals)
+    for part in ("thead", "tbody", "tfoot"):
+        for i, row in enumerate(target.findall(NS + part + "/" + NS + "tr"), 1):
+            flags = []
+            for c in row:
+                v = visible(c).lower()
+                keys = ("tecentriq", "placebo", "with", "carboplatin", "and", "etoposide",
+                        "overall survival", "os", "progression", "pfs", "hazard", "ratio",
+                        "hr", "95", "ci", "median", "n", "events", "recist", "investigator")
+                flags.append([c.get("colspan", "-"), c.get("rowspan", "-"),
+                              [j for j, k in enumerate(keys) if re.search(r"\b"+k+r"\b", v)],
+                              re.findall(r"\b[0-9]+(?:\.[0-9]+)?\b", v)[:6]])
+            print("geometry", part, i, flags)
+    try:
+        print("candidate_rows", hr_rows(target))
+    except Stop as exc:
+        print("row_stop", str(exc))
     print(json.dumps(probe(root), sort_keys=True))
 
 

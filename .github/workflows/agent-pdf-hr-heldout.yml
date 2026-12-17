@@ -1,0 +1,82 @@
+name: PDF HR independent held-out documents
+on:
+  push:
+    branches: ['dot/pdf-hr-heldout']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: 'ffa1b2caa3922016f635ebbb0c59ed4dd3c79465'
+      SOURCE_MANIFEST: tests/fixtures/public-pdf-hr-heldout-inputs.json
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Confirm reviewed scope and frozen extractors
+        run: |
+          set -euo pipefail
+          python scripts/agent_check.py docs/tasks/T-pdf-hr-heldout.json \
+            --base "$BASE_SHA" --order-blob c8096238512b03ed98aeebd21b9f0a5ea7afa998
+          git diff --exit-code "$BASE_SHA" -- scripts/pdf_hr_extract.py scripts/pdf_hr_table_extract.py
+      - name: Install pinned wheels and fetch only reviewed FDA inputs
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/pdf-hr-heldout"
+          mkdir "$work"
+          python -m venv "$work/venv"
+          cat > "$work/requirements.txt" <<'REQ'
+          pdfplumber==0.11.9 --hash=sha256:33ec5580959ba524e9100138746e090879504c42955df1b8a997604dd326c443
+          pdfminer.six==20251230 --hash=sha256:9ff2e3466a7dfc6de6fd779478850b6b7c2d9e9405aa2a5869376a822771f485
+          pillow==12.3.0 --hash=sha256:78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91
+          pypdfium2==5.15.2 --hash=sha256:dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37
+          cryptography==51.0.1 --hash=sha256:17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54 --hash=sha256:da039a0be9bf0d9f45d9993dc73335791f254049fb0acedf83b8af86d6dd99d4
+          cffi==2.1.1 --hash=sha256:c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf
+          charset-normalizer==3.4.9 --hash=sha256:5e226f6218febc71f6c1fc2fafb91c226f75bdc1d8fb12d66823716e891608fd
+          pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+          pypdf==6.14.2 --hash=sha256:3f07891af76dc002657e04993ab9b4de81de29f9013b9761d0b7968bff12e946
+          REQ
+          "$work/venv/bin/python" -m pip --isolated install \
+            --index-url https://pypi.org/simple --no-deps --only-binary=:all: \
+            --require-hashes --no-cache-dir --disable-pip-version-check \
+            --timeout 15 --retries 1 -r "$work/requirements.txt"
+          "$work/venv/bin/python" -m pip --isolated check
+          timeout --kill-after=5s 110s "$work/venv/bin/python" \
+            scripts/agent_pdf_hr_heldout.py download "$SOURCE_MANIFEST" "$work"
+      - name: Freeze geometry predictions on every page without network
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pdf-hr-heldout"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 180s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            "$work/venv/bin/python" "$GITHUB_WORKSPACE/scripts/agent_pdf_hr_heldout.py" \
+            geometry "$GITHUB_WORKSPACE/$SOURCE_MANIFEST" "$work" --host-net "$host_net" \
+            --head "$GITHUB_SHA"
+      - name: Freeze legacy plain and layout predictions on the same bytes
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pdf-hr-heldout"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 150s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            "$work/venv/bin/python" "$GITHUB_WORKSPACE/scripts/agent_pdf_hr_heldout.py" \
+            legacy "$GITHUB_WORKSPACE/$SOURCE_MANIFEST" "$work" --host-net "$host_net" \
+            --head "$GITHUB_SHA"
+      - if: always()
+        name: Remove ephemeral inputs and environment
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/pdf-hr-heldout"

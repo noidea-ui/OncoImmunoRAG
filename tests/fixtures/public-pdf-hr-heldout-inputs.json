@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "sources": {
+    "C": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/761069s051lbl.pdf",
+    "D": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761034s065lbl.pdf"
+  },
+  "reference_commitment_sha256": "1be8ea1ddf411d68bc4ba124c57fdb7887ea73642d658fa1369d4809a79ad300"
+}

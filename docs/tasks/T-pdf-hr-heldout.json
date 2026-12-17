@@ -1,0 +1,15 @@
+{
+  "task": "T-pdf-hr-heldout",
+  "goal": "Run the frozen registry-aware geometry extractor on every page of two independently selected public FDA PDFs. Freeze structured predictions before scoring. The preregistered reference commitment 1be8ea1ddf411d68bc4ba124c57fdb7887ea73642d658fa1369d4809a79ad300 is not loaded by the candidate or runner. An optional independent legacy output uses the same bytes.",
+  "base": "ffa1b2caa3922016f635ebbb0c59ed4dd3c79465",
+  "allow": [
+    ".github/workflows/agent-pdf-hr-heldout.yml",
+    "scripts/agent_pdf_hr_heldout.py",
+    "tests/fixtures/public-pdf-hr-heldout-inputs.json",
+    "docs/tasks/T-pdf-hr-heldout.json"
+  ],
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

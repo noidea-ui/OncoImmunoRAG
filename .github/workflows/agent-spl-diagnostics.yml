@@ -1,0 +1,82 @@
+name: Frozen SPL abstention diagnostics
+on:
+  push:
+    branches: ['dot/spl-diagnostics']
+permissions:
+  contents: read
+jobs:
+  predict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      BASE: '3d4c416d758383800607897b801879ad547b7ae3'
+      ORDER: 'docs/tasks/T-spl-diagnostics.json'
+      INPUTS: 'tests/fixtures/public-spl-heldout-inputs.json'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact additions, frozen source-neutral code and offline tests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "HEAD:$INPUTS")" = "b2f3d73c4584602619808acc1ac6e45d3026d05e"
+          test "$(git hash-object "$INPUTS")" = "b2f3d73c4584602619808acc1ac6e45d3026d05e"
+          test "$(git hash-object scripts/probe_spl_generic.py)" = "b75a7ed3d7c58d9395c188baebda1941c87549f3"
+          git diff --exit-code "$BASE" -- "$INPUTS" scripts/agent_spl_heldout.py
+          git diff --exit-code f6a26eb14997a74c3ccfa18ca7e528c5484a21a8 -- scripts/probe_spl_generic.py scripts/probe_spl_structure.py
+          python -B scripts/agent_check.py "$ORDER" --base "$BASE" --order-blob "e352b444c9df332c47e16ef3551b26f84714b4f9"
+          python -B - <<'PY'
+          import json, os, subprocess, unittest
+          from pathlib import Path
+          paths = json.loads(Path(os.environ["ORDER"]).read_text())["allow"]
+          delta = subprocess.check_output(["git", "diff", "--no-renames", "--name-status",
+                                           os.environ["BASE"], "HEAD", "--"]).decode()
+          if len(paths) != 4 or sorted(delta.splitlines()) != sorted("A\t" + p for p in paths):
+              raise SystemExit("Require the exact four reviewed additions")
+          runner = Path("scripts/agent_spl_diagnostics.py")
+          compile(runner.read_bytes(), runner.name, "exec")
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_spl_diagnostics.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.testsRun or not result.wasSuccessful() or result.skipped or result.expectedFailures:
+              raise SystemExit(1)
+          PY
+      - name: Fetch the two reviewed NLM archives into private temporary directories
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/spl-diagnostics"
+          mkdir "$work"
+          mkdir "$work/X1" "$work/X2"
+          for label in X1 X2; do
+            if ! timeout --kill-after=5s 55s env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+              "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_heldout.py" \
+              download "$GITHUB_WORKSPACE/$INPUTS" "$work" "$label"; then
+              printf 'SPL_FETCH %s runner_unavailable\n' "$label"
+            fi
+          done
+      - name: Read only the frozen abstention gates in network isolation
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-diagnostics"
+          host_net="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 150s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i \
+            HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            "$(command -v python)" -IB "$GITHUB_WORKSPACE/scripts/agent_spl_diagnostics.py" \
+            "$GITHUB_WORKSPACE/$INPUTS" "$work" "$host_net"
+      - name: Remove the two ephemeral archives
+        if: always()
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spl-diagnostics"
+          for label in X1 X2; do
+            if test -d "$work/$label"; then
+              rm -f -- "$work/$label/archive.zip"
+              rmdir -- "$work/$label"
+            fi
+          done
+          if test -d "$work"; then rmdir -- "$work"; fi

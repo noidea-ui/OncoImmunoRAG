@@ -1,0 +1,15 @@
+{
+  "task": "T-spl-diagnostics",
+  "goal": "Explain the unaffected frozen SPL parser abstentions on the two fixed prior archives with no predictions or source text in diagnostic output.",
+  "allow": [
+    ".github/workflows/agent-spl-diagnostics.yml",
+    "scripts/agent_spl_diagnostics.py",
+    "tests/test_spl_diagnostics.py",
+    "docs/tasks/T-spl-diagnostics.json"
+  ],
+  "base": "3d4c416d758383800607897b801879ad547b7ae3",
+  "checks": [
+    "scope",
+    "synthetic"
+  ]
+}

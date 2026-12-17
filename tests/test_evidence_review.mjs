@@ -89,3 +89,46 @@ test("static app and data have no network requests, analytics, persistence, or r
   assert.doesNotMatch(html + css, /(?:src|href)\s*=\s*['"]https?:|@import|url\(/i);
   assert.doesNotMatch(js + data, /\b(?:fetch\s*\(|XMLHttpRequest\b|sendBeacon\b|localStorage\b|sessionStorage\b|document\.cookie\b|innerHTML\b)/);
 });
+
+test("selects one exact report version without counting a same-scope follow-up as another trial", () => {
+  const criteria = {population: "Intention-to-treat", endpoint: "Overall survival",
+    comparator: "Example comparator B", setting: "First-line"};
+  const both = app.review(catalog, "synthetic", criteria);
+  assert.equal(both.groups.length, 1);
+  assert.equal(both.groups[0].reports, 2);
+  assert.deepEqual(both.groups[0].entries.map(x => x.row.version),
+    ["Synthetic primary report", "Synthetic follow-up report"]);
+  const old = app.review(catalog, "synthetic", {...criteria, version: "Synthetic primary report"});
+  assert.equal(old.locations, 1);
+  assert.equal(old.groups[0].entries[0].row.key, "demo-a1-overall");
+  assert.equal(old.groups[0].entries[0].checks.find(c => c.field === "version").status, "match");
+  assert.equal(app.review(catalog, "synthetic", {version: "primary"}).invalid, true);
+});
+
+test("analysis cutoff rejects different dates and visibly excludes unknown dates", () => {
+  const cutoff = app.review(catalog, "synthetic", {cutoff: "2025-08-20"});
+  assert.deepEqual(cutoff.groups[0].entries.map(x => x.row.key), ["demo-a2-overall", "demo-a2-marker"]);
+  assert.equal(cutoff.groups[0].reports, 1);
+  assert.equal(cutoff.unknownExcluded, 1);
+  assert.equal(cutoff.mismatchedExcluded, 2);
+  assert.equal(cutoff.unbound.length, 0);
+  assert.equal(app.review(catalog, "synthetic", {cutoff: "2025-08"}).invalid, true);
+  assert.deepEqual(app.options(catalog.public).cutoff, ["2023-08-08"]);
+  const pub = app.review(catalog, "public", {cutoff: "2023-08-08"});
+  assert.equal(pub.unknownExcluded, 4);
+  assert.equal(pub.groups[0].nct, "NCT04223856");
+  assert.equal(app.review(catalog, "public", {cutoff: "2025"}).invalid, true);
+});
+
+test("receipt records exact chosen report filters and not literal search input", () => {
+  const filters = {version: "Synthetic follow-up report", cutoff: "2025-08-20"};
+  const scoped = app.review(catalog, "synthetic", filters, " FOLLOW-Up  ");
+  const receipt = app.makeReceipt(catalog, scoped);
+  assert.deepEqual(receipt.filters, filters);
+  assert.equal(receipt.families[0].reports, 1);
+  assert.deepEqual(receipt.families[0].locations[0].scope_match,
+    [{field: "version", status: "match"}, {field: "cutoff", status: "match"}]);
+  assert.equal(receipt.literal_search_used, true);
+  assert.equal(receipt.literal_search_included, false);
+  assert.ok(!JSON.stringify(receipt).includes(" FOLLOW-Up  "));
+});

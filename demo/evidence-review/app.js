@@ -1,10 +1,12 @@
 /* The UI and exported receipt use only deterministic catalog metadata. */
 (function (root) {
   "use strict";
-  const FIELDS = Object.freeze({
+  const CORE_FIELDS = Object.freeze({
     condition: "Condition", setting: "Treatment setting", population: "Population",
     intervention: "Intervention", comparator: "Comparator", endpoint: "Endpoint",
   });
+  const REPORT_FIELDS = Object.freeze({version: "Report version", cutoff: "Analysis cutoff"});
+  const FIELDS = Object.freeze({...CORE_FIELDS, ...REPORT_FIELDS});
   const UNKNOWN = "Not verified";
   const own = (o, k) => Object.hasOwn(o, k);
   const text = (value) => typeof value === "string" ? value.trim() : "";
@@ -75,7 +77,7 @@
   function contrast(left, right) {
     const relation = !validNct(left?.nct) || !validNct(right?.nct) ? "unresolved"
       : left.nct === right.nct ? "same explicit NCT" : "different explicit NCTs";
-    const keys = ["alias", "version", "cutoff", ...Object.keys(FIELDS), "locator"];
+    const keys = ["alias", "version", "cutoff", ...Object.keys(CORE_FIELDS), "locator"];
     const details = right ? keys.map(field => ({
       field, left: text(left?.[field]) || null, right: text(right[field]) || null,
       status: !text(left?.[field]) || !text(right[field]) ? "unresolved"
@@ -128,6 +130,8 @@
 
     function populate() {
       fields.replaceChildren();
+      const reportFields = byId("report-scope-fields");
+      reportFields.replaceChildren();
       for (const [k, list] of Object.entries(options(catalog[mode]))) {
         const label = el("label", FIELDS[k]); label.htmlFor = "scope-" + k;
         const select = el("select"); select.id = label.htmlFor; select.name = k;
@@ -135,7 +139,10 @@
         for (const value of list) {
           const option = el("option", value); option.value = value; select.appendChild(option);
         }
-        fields.append(label, select);
+        if (own(REPORT_FIELDS, k)) {
+          select.setAttribute("aria-describedby", "report-scope-help");
+          reportFields.append(label, select);
+        } else fields.append(label, select);
       }
     }
 
@@ -219,7 +226,7 @@
       expandable.append(el("summary", "Review source details"));
       pairs(expandable, [["Reported alias", row.alias], ["Registration", row.nct], ["Identity", row.identity],
         ["Report version", row.version], ["Analysis cutoff", row.cutoff],
-        ...Object.entries(FIELDS).map(([key, title]) => [title, row[key]]),
+        ...Object.entries(CORE_FIELDS).map(([key, title]) => [title, row[key]]),
         ["Source location", row.locator], ["DOI", row.doi]]);
       entry.append(expandable); source(entry, row);
       return entry;
@@ -239,6 +246,10 @@
       selected.clear(); renderCompare();
       const scope = Object.fromEntries(Object.keys(FIELDS).map(k => [k, byId("scope-" + k).value]));
       current = review(catalog, mode, scope, input.value);
+      const n = Object.keys(REPORT_FIELDS).filter(key => own(current.filters, key)).length;
+      const badge = byId("report-scope-count");
+      badge.hidden = n === 0;
+      badge.textContent = n ? n + " active" : "";
       byId("result-count").textContent = current.reports + " report(s) · " + current.locations
         + " catalog entry/entries · " + current.groups.length + " explicit registry family group(s)"
         + (current.unboundReports ? " · " + current.unboundReports + " unbound report(s)" : "");
@@ -269,6 +280,7 @@
 
     function setMode(value) {
       mode = value; input.value = "";
+      byId("report-scope").open = false;
       modeNote.textContent = mode === "public"
         ? "Publisher bibliography and figure locations only; no clinical adjudication."
         : "Fictional data for exploring trial grouping, comparisons, and unknown fields.";

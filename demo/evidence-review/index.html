@@ -39,6 +39,11 @@
           <label for="keyword">Report title, trial name, NCT or locator</label>
           <input type="search" id="keyword" maxlength="80" autocomplete="off" placeholder="e.g. follow-up">
           <div id="scope-fields"></div>
+          <details class="advanced-scope" id="report-scope">
+            <summary>Report version &amp; analysis cutoff <span id="report-scope-count" class="badge" hidden></span></summary>
+            <p class="muted" id="report-scope-help">Select exact catalog values. Publication dates and follow-up labels cannot substitute for an unverified analysis cutoff.</p>
+            <div id="report-scope-fields"></div>
+          </details>
           <div class="form-actions"><button type="submit" class="primary">Apply scope</button><button type="button" class="plain" id="reset">Reset</button></div>
         </form>
       </div>

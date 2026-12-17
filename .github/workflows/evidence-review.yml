@@ -1,7 +1,7 @@
 name: Evidence review prototype offline checks
 on:
   push:
-    branches: ['dot/evidence-review-workbench']
+    branches: ['dot/evidence-review-report-scope']
 permissions:
   contents: read
 jobs:
@@ -10,6 +10,7 @@ jobs:
     timeout-minutes: 7
     env:
       BASE: '8aef012d4fa0e8c06cf02ddf5080baab241cd8b2'
+      PARENT: '16e1eb6ac64498a3ea216354a33ed542385c0e49'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -18,7 +19,8 @@ jobs:
       - name: Require only the exact seven new prototype files
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$BASE" HEAD
+          git merge-base --is-ancestor "$BASE" "$PARENT"
+          git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           A	.github/workflows/evidence-review.yml
           A	demo/evidence-review/app.js
@@ -29,6 +31,15 @@ jobs:
           A	tests/test_evidence_review.mjs
           EOF
           ) <(git diff --name-status --no-renames "$BASE" HEAD --)
+          diff -u <(cat <<'EOF'
+          M	.github/workflows/evidence-review.yml
+          M	demo/evidence-review/app.js
+          M	demo/evidence-review/index.html
+          M	demo/evidence-review/styles.css
+          M	docs/evidence-review.md
+          M	tests/test_evidence_review.mjs
+          EOF
+          ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
       - name: Run required offline Node tests as non-root
         run: |
           set -euo pipefail
@@ -71,9 +82,12 @@ jobs:
             exit 1
           fi
           if ! grep -Fq '4 report(s) · 5 catalog entry/entries · 2 explicit registry family group(s)' "$work/rendered.html" ||
-             ! grep -Fq 'data-location="demo-a2-marker"' "$work/rendered.html"; then
-            echo "::warning::BROWSER_RENDER_UNVERIFIED Page scripts did not produce both required DOM markers"
+             ! grep -Fq 'data-location="demo-a2-marker"' "$work/rendered.html" ||
+             ! grep -Fq 'id="scope-cutoff"' "$work/rendered.html" ||
+             ! grep -Fq 'id="scope-version"' "$work/rendered.html" ||
+             grep -Eq '<details[^>]*id="report-scope"[^>]*[[:space:]]open([[:space:]]|=|>)' "$work/rendered.html"; then
+            echo "::warning::BROWSER_RENDER_UNVERIFIED Required initial render and collapsed scope markers did not match"
             tail -c 2600 "$work/chrome.log" || true
             exit 1
           fi
-          echo "BROWSER_RENDER_PASS Bundled scripts rendered synthetic counts and marker. No interaction claim."
+          echo "BROWSER_RENDER_PASS Bundled scripts rendered synthetic counts, marker and collapsed report fields. No interaction claim."

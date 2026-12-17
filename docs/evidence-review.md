@@ -20,7 +20,10 @@ visual review, and usability have not been verified by this check.
    the primary and follow-up anchors; they represent one trial, not independent
    confirmations. A separate NCT can reuse the same display name, and a missing
    NCT remains unbound.
-2. Select a population and endpoint. Results precisely follow catalog fields.
+2. Select a population and endpoint. Expand **Report version & analysis cutoff**
+   to narrow a family to one exact report label or one explicitly verified cutoff.
+   Publication and follow-up labels are never read as analysis dates.
+   Results precisely follow catalog fields.
    Missing metadata does not satisfy a filter and is reported as excluded;
    contradictions are not silently expanded. An empty view is not medical evidence.
 3. Switch to **Public reference metadata**. It contains selected EV-302 and

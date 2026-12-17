@@ -31,3 +31,5 @@ dl{margin:.5rem 0}dl.pairs{display:grid;grid-template-columns:minmax(5rem,9rem) 
 @media (max-width:760px){.page{width:calc(100% - 1.5rem)}.layout{grid-template-columns:minmax(0,1fr)}.intro{padding-top:1.85rem}.card-head{flex-wrap:wrap}.results-head{gap:.65rem}}
 @media (max-width:460px){.comparison .comparison-grid{grid-template-columns:minmax(0,1fr)}}
 [hidden]{display:none!important}
+
+.advanced-scope{border-top:1px solid var(--line);margin-top:.8rem;padding:.45rem 0 0}.advanced-scope>summary{min-height:1.75rem}.advanced-scope>summary .badge{margin-inline-start:.25rem;white-space:nowrap}.advanced-scope>p{margin-top:.45rem}

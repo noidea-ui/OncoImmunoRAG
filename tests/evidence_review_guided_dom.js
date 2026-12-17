@@ -26,7 +26,8 @@
     check(article?.href==="https://www.sciencedirect.com/science/article/pii/S2059702925014139", "correct article URL");
     check(article?.getAttribute("aria-label")?.includes("not a figure link"), "accessible fallback label");
     check(matched.textContent.includes("Find Figure 3 in the paper, then check Figure 3B (With liver metastases; Overall survival). No verified direct figure or panel link."), "correct figure and panel label");
-    submit("EV-302 无肝转移 PFS"); check(locs()==="ev302-f3c","negative PFS");
+    check(id("handoff-text").value.includes("Figure 3B") && id("handoff-text").value.includes("With liver metastases"),"handoff panel");
+    submit("EV-302 无肝转移 PFS"); check(id("handoff-text").value.includes("Figure 3C") && !id("handoff-text").value.includes("Figure 3B"),"handoff refreshed"); check(locs()==="ev302-f3c","negative PFS");
     submit("EV-302 2025"); check(!locs() && id("export").disabled,"publication not cutoff");
     submit("EV-302 OS cutoff:2023-08-08"); check(locs()==="ev302-f3b,ev302-f3d","explicit cutoff");
     submit("EV-302 not OS"); check(!locs() && id("export").disabled,"unknown terms");
@@ -36,7 +37,7 @@
     submit("CheckMate 274 OS PFS");
     check(!id("related-reports"),"conflicting scope has no bibliography");
     submit("CheckMate 274 PFS");
-    const related=id("related-reports");
+    check(!id("handoff-text").value,"no handoff for related"); const related=id("related-reports");
     check(!locs() && id("result-count").textContent.startsWith("0 report(s) · 0 catalog entry"),"exact results remain zero");
     check(related?.textContent.includes("相关论文，当前条件下未核实证据") &&
       related.textContent.includes("Endpoint has no verified match"),"separate bibliography and explicit reason");

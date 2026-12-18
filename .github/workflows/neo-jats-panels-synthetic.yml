@@ -1,0 +1,14 @@
+name: Neo-CheckRay panel units synthetic
+on:
+  push:
+    branches: ['dot/evidence-neo-checkray-panel-units']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 tests/neo_role_panels_synthetic.py

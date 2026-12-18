@@ -129,6 +129,43 @@
     check(lout.hidden && !lout.textContent,"mode clears spans");
     window.Blob=ActualBlob;HTMLAnchorElement.prototype.click=click;
     d.documentElement.dataset.pendingSectionCi="passed";
+    d.querySelector("input[value=public]").click();
+    submit("EV-302 有肝转移 OS");
+    const psource=id("protocol-source"), pversion=id("protocol-version"), pout=id("protocol-output");
+    const pshow=()=>id("protocol-show").click();
+    const pselect=(s,v)=>{change(psource,s);change(pversion,v);pshow();};
+    exports=[];
+    window.Blob=class extends ActualBlob { constructor(parts, options){super(parts,options);exports.push(parts.join(""));} };
+    HTMLAnchorElement.prototype.click=function(){if(!this.download) return click.call(this);};
+    const pbaseline=[locs(),id("result-count").textContent,id("handoff-text").value];
+    id("export").click();
+    pselect("PMC10169374","1");
+    check(!pout.hidden && pout.textContent.includes("Sec4") && pout.textContent.includes("Sec5") &&
+          pout.textContent.includes("21c8286cd97764616440b35b2ebaaef566009eea88c512653d1baf0d2afd2488"),"first protocol pinned sections");
+    check(pout.querySelector("a")?.href==="https://link.springer.com/article/10.1186/s12885-023-10910-6" &&
+          !pout.querySelector("a").hash,"trusted whole document only");
+    change(source,trusted);change(page,"105");show();
+    lselect("synthetic-A","v1","Example section");
+    check(!out.hidden && !lout.hidden && !pout.hidden &&
+          out.textContent.includes("Table 66") && lout.textContent.includes("Span B"),"three independent panels visible");
+    id("export").click();
+    check(exports.length===2 && exports[0]===exports[1] && !exports[1].includes("PMC10169374"),"actual export bytes unaffected");
+    check(JSON.stringify(pbaseline)===JSON.stringify([locs(),id("result-count").textContent,id("handoff-text").value]),"exact results, counts and handoff unaffected");
+    change(psource,"PMC12335778");check(pout.hidden && !pout.textContent && !out.hidden && !lout.hidden,"change source clears only its panel");
+    pshow();check(pout.textContent.includes("Sec8") && !pout.textContent.includes("Sec5") &&
+                 pout.textContent.includes("07f1ef338a37c820a4db60022c3f07dcd21365f20e8addc3d98a0cb0b3c19eb7"),"second protocol matched");
+    check(pout.querySelector("a")?.href==="https://link.springer.com/article/10.1186/s12885-025-14673-0" &&
+          !pout.querySelector("a").hash,"second whole document only");
+    const forge=d.createElement("option");forge.value="9";forge.textContent="forged version";pversion.append(forge);
+    change(pversion,"9");pshow();check(pout.hidden && !pout.textContent,"forged version refused");
+    pselect("PMC10169374","");check(pout.hidden,"unset version refused");
+    pselect("not-in-catalog","1");check(pout.hidden,"unknown source refused");
+    pselect("PMC10169374","1");id("guided-query").dispatchEvent(new Event("input",{bubbles:true}));
+    check(pout.hidden && !pout.textContent && out.hidden && lout.hidden,"editing clears all pending panels");
+    pselect("PMC10169374","1");id("reset").click();check(pout.hidden && !pout.textContent,"reset clears protocol");
+    pselect("PMC10169374","1");d.querySelector("input[value=synthetic]").click();check(pout.hidden && !pout.textContent,"mode clears protocol");
+    window.Blob=ActualBlob;HTMLAnchorElement.prototype.click=click;
+    d.documentElement.dataset.protocolSectionCi="passed";
     d.documentElement.dataset.guidedCi="passed";
   } catch(e) { d.documentElement.dataset.guidedCi="failed"; console.error(e); }
 })();

@@ -4,6 +4,8 @@ import re
 from jats_verified_anchors import ids, inventory, local, ns, own_nodes, parse
 from neo_role_rank import units, choose, rank, test
 
+DECLARATION = re.compile(r"^(?:the )?primary (?:end\s?point|outcome) (?:is|was|will be)\b",re.I)
+
 # Match a declared endpoint, not a description that merely mentions outcome
 # names somewhere within the same XML section.
 DEFINITION = re.compile(
@@ -24,6 +26,7 @@ def propositions(raw,digest):
         return {}
     allowed={a["id"] for a in verified["anchors"] if a["kind"]=="sec"}
     out=[]
+    declared=0
     for section in own_nodes(bodies[0], namespace):
         if local(section.tag)!="sec":
             continue
@@ -38,12 +41,13 @@ def propositions(raw,digest):
             para="".join(p.itertext())
             for sentence in re.finditer(r"[^.!?]+",para):
                 normal=" ".join(sentence[0].strip().split())
+                declared+=bool(DECLARATION.match(normal))
                 if DEFINITION.fullmatch(normal):
                     pos=f"{digest}:{key}:{i}:{sentence.start()}:{sentence.end()}"
                     span=sha256((pos+":"+normal).encode()).hexdigest()
                     out.append({"section":key,"source_sha256":digest,"paragraph_ordinal":i+1,"span_sha256":span})
     # Explicit competing definitions, even repetitions, cannot authorize a unit.
-    return {out[0]["section"]:out[0]} if len(out)==1 else {}
+    return {out[0]["section"]:out[0]} if len(out)==declared==1 else {}
 
 def apply(ranked,requirements,role,check_role, *, intent, enabled=False, verified=None):
     if not enabled or intent!="definition" or requirements!=((),("rcb",),("surgery",)):
@@ -87,13 +91,14 @@ def main():
         ('<p>We discussed RCB 0 or 1 at surgery.</p>',''),
         ('<p>The primary endpoint is not RCB 0 or 1 at surgery.</p>',''),
         ('<p>'+claim+'</p><p>'+claim+'</p>',''),
+        ('<p>'+claim+'</p><p>The primary endpoint is pCR at surgery.</p>',''),
         ('<p xmlns="urn:fake">'+claim+'</p>',''),
         ('<p><bold xmlns="urn:fake">'+claim+'</bold></p>',''),
         ('<p>'+claim+'</p>','<back><ref id="s"/></back>'),
     ):
         candidate,hashval=fixture(bad,tail)
         assert propositions(candidate,hashval)=={}
-    print("synthetic: definition-only proposition repairs mixed section in both arms; legacy unchanged; 10 safe rejects",flush=True)
+    print("synthetic: definition-only proposition repairs mixed section in both arms; legacy unchanged; 11 safe rejects",flush=True)
 
 if __name__=="__main__":
     main()

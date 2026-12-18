@@ -139,6 +139,13 @@
     }
     const missing = requested.filter(([field,values]) => !trialRows.some(row => values.includes(row[field])))
       .map(([field]) => ({field, unrecorded:trialRows.every(row => !text(row[field]))}));
+    for (const report of reports.values()) {
+      const ownRows = trialRows.filter(row => row.id === report.id);
+      report.notes = requested.filter(([field,values]) => !ownRows.some(r => values.includes(r[field])))
+        .map(([field,values]) => FIELDS[field] + " (" + values.join(" / ") + ")：" +
+          (ownRows.every(r => !text(r[field])) ? "本目录未记录此字段" : "本目录没有匹配该值的位置"));
+      if (!report.notes.length) report.notes.push("本目录没有同一位置满足全部条件");
+    }
     return {nct, missing, reports:[...reports.values()]};
   }
 
@@ -386,6 +393,7 @@
       return pane;
     }
 
+    function reportNote(row) { return row.notes.join("；"); }
     function renderRelated(related) {
       const pane = el("section", undefined, "group");
       pane.id = "related-reports";
@@ -406,6 +414,7 @@
         const link = el("a", row.title);
         link.href = row.href; link.target = "_blank"; link.rel = "noopener noreferrer";
         li.append(link, el("p", row.version + " · DOI " + row.doi, "muted"));
+        li.append(el("p", reportNote(row), "muted"));
         list.append(li);
       }
       pane.append(list);

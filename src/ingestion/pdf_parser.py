@@ -29,6 +29,8 @@ Typical usage::
 from __future__ import annotations
 
 import re
+from hashlib import sha256
+from io import BytesIO
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -155,6 +157,37 @@ def _pdf_extractor() -> dict[str, object]:
     return {".pdf": PDFReader()}
 
 
+class _SnapshotPDFReader(PDFReader):
+    """Capture only page identities observed while reading one byte snapshot."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.locations = {}
+
+    def load_data(self, file, extra_info=None, fs=None):
+        from pypdf import PdfReader
+
+        with (fs.open(str(file), "rb") if fs else open(file, "rb")) as source:
+            data = source.read()
+        digest = sha256(data).hexdigest()
+        pdf = PdfReader(BytesIO(data))
+        labels = pdf.page_labels
+        docs = []
+        for ordinal, page in enumerate(pdf.pages, start=1):
+            label = labels[ordinal - 1]
+            doc = Document(
+                text=page.extract_text(),
+                metadata={"page_label": label, "file_name": file.name, **(extra_info or {})},
+            )
+            self.locations[doc.id_] = {
+                "pdf_sha256": digest,
+                "pdf_physical_page": ordinal,
+                "pdf_page_label": label,
+            }
+            docs.append(doc)
+        return docs
+
+
 def _project_data_dir() -> Path:
     """Return ``<project_root>/data/raw`` regardless of the current working dir."""
     return resolve_config_path().parent / "data" / "raw"
@@ -163,6 +196,8 @@ def _project_data_dir() -> Path:
 def load_pdfs(
     data_dir: str | Path | None = None,
     files: list[str | Path] | None = None,
+    *,
+    _snapshot_reader: _SnapshotPDFReader | None = None,
 ) -> list[Document]:
     """Read PDFs and return one LlamaIndex ``Document`` per source file.
 
@@ -183,7 +218,7 @@ def load_pdfs(
             raise FileNotFoundError(f"PDF files not found: {missing}")
         reader = SimpleDirectoryReader(
             input_files=[str(p) for p in paths],
-            file_extractor=_pdf_extractor(),
+            file_extractor={".pdf": _snapshot_reader} if _snapshot_reader else _pdf_extractor(),
         )
     else:
         target = Path(data_dir) if data_dir is not None else _project_data_dir()
@@ -193,7 +228,7 @@ def load_pdfs(
             input_dir=str(target),
             required_exts=[".pdf"],
             recursive=False,
-            file_extractor=_pdf_extractor(),
+            file_extractor={".pdf": _snapshot_reader} if _snapshot_reader else _pdf_extractor(),
         )
 
     docs = reader.load_data()
@@ -208,6 +243,7 @@ def chunk_documents(
     chunk_overlap: int | None = None,
     *,
     include_tables: bool = True,
+    _locations: dict | None = None,
 ) -> list[Document]:
     """Split each input ``Document`` into chunk-sized ``Document`` objects.
 
@@ -267,14 +303,23 @@ def chunk_documents(
     #    its top-K. The extractor already emits Documents with the right
     #    metadata; we just need globally-unique chunk_ids.
     if include_tables:
-        for table_doc in extract_table_summaries(docs):
-            meta = dict(table_doc.metadata or {})
+        if _locations is None:
+            tables = ((table, {}) for table in extract_table_summaries(docs))
+        else:
+            tables = (
+                (table, _locations.get(doc.id_, {}))
+                for doc in docs
+                for table in extract_table_summaries([doc])
+            )
+        for table_doc, location in tables:
+            meta = {**(table_doc.metadata or {}), **location}
             meta["chunk_id"] = chunk_idx
             chunks.append(
                 Document(
                     text=table_doc.text,
                     metadata=meta,
-                    excluded_embed_metadata_keys=["file_path"],
+                    excluded_embed_metadata_keys=["file_path", *location],
+                    excluded_llm_metadata_keys=list(location),
                 )
             )
             chunk_idx += 1
@@ -287,6 +332,7 @@ def parse_pdfs(
     config: AppConfig | None = None,
     *,
     include_tables: bool = True,
+    preserve_pdf_page_provenance: bool = False,
 ) -> tuple[list[Document], list[Document]]:
     """Load PDFs and chunk them in one call.
 
@@ -299,12 +345,14 @@ def parse_pdfs(
           when ``include_tables`` is true (default).
     """
     cfg = config or load_config()
-    file_docs = load_pdfs(data_dir=data_dir, files=files)
+    snapshot_reader = _SnapshotPDFReader() if preserve_pdf_page_provenance else None
+    file_docs = load_pdfs(data_dir=data_dir, files=files, _snapshot_reader=snapshot_reader)
     chunk_docs = chunk_documents(
         file_docs,
         chunk_size=cfg.chunk_size,
         chunk_overlap=cfg.chunk_overlap,
         include_tables=include_tables,
+        _locations=snapshot_reader.locations if snapshot_reader else None,
     )
     return file_docs, chunk_docs
 

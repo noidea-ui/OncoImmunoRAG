@@ -1,7 +1,7 @@
 name: Exact vs related evidence review offline checks
 on:
   push:
-    branches: ['dot/evidence-review-protocol-section-navigation']
+    branches: ['dot/evidence-review-protocol-navigation-benchmark']
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: '719285c6d5a78f6200cca310852ac44ea434c0d5'
+      PARENT: '1a525a3b49c2be1dfde625bd0392af42b1aacbd4'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -21,9 +21,8 @@ jobs:
           git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
-          M	demo/evidence-review/index.html
-          A	demo/evidence-review/protocol-section.js
-          M	tests/evidence_review_guided_dom.js
+          A	tests/protocol_navigation_benchmark_dom.js
+          A	tests/protocol_navigation_benchmark_fixture.js
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
       - name: Offline logic and receipt regression
@@ -42,7 +41,7 @@ jobs:
           trap 'rm -rf -- "$work"' EXIT
           cp demo/evidence-review/{app.js,catalog.js,styles.css,pending-page.js,pending-section.js,protocol-section.js} "$work/"
           sed '/<script defer src="protocol-section.js"><\/script>/a\  <script defer src="ci.js"></script>' demo/evidence-review/index.html > "$work/index.html"
-          cp tests/evidence_review_guided_dom.js "$work/ci.js"
+          cat tests/evidence_review_guided_dom.js tests/protocol_navigation_benchmark_fixture.js tests/protocol_navigation_benchmark_dom.js > "$work/ci.js"
           host="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 45s unshare --net \
             --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$work" PATH=/usr/bin:/bin LANG=C.UTF-8 \
@@ -67,3 +66,9 @@ jobs:
 
           grep -Fq 'data-protocol-section-ci="passed"' "$work/dom.html"
           echo "PROTOCOL_SECTION_BROWSER_PASS: pinned section navigation only, independent panes, actual exports unchanged."
+
+          if ! grep -Fq 'data-protocol-navigation-benchmark=' "$work/dom.html"; then
+            grep -o 'data-protocol-navigation-benchmark-error="[^"]*"' "$work/dom.html" || true
+            exit 1
+          fi
+          grep -o 'data-protocol-navigation-benchmark="[^"]*"' "$work/dom.html"

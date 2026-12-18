@@ -44,7 +44,7 @@ def selected(raw,digest):
 
 def main():
     test()
-    raw=b\'<article xmlns="urn:article"><body><sec id="s"><title>Results</title></sec><sec id="opaque"><title>Other</title></sec></body></article>\'
+    raw=b'<article xmlns="urn:article"><body><sec id="s"><title>Results</title></sec><sec id="opaque"><title>Other</title></sec></body></article>'
     assert selected(raw,hashlib.sha256(raw).hexdigest())["targets_capped"] == [{"id":"s","kind":"sec","class":"results"}]
     opener=build_opener(NoRedirect())
     for pin,digest in zip(PINS,SHAS):

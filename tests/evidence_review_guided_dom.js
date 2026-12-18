@@ -70,6 +70,32 @@
     }
     check(pairs[0][0]===pairs[1][0] && pairs[0][1]!==pairs[1][1],"same article distinct receipts");
     d.documentElement.dataset.pairedReceipt="2-queries_1-article_2-panel-receipts";
+    const source=id("pending-snapshot"), page=id("pending-page"), out=id("pending-output");
+    const trusted=id("pending-source-option").value;
+    const change=(e,v)=>{e.value=v;e.dispatchEvent(new Event("change",{bubbles:true}));};
+    const show=()=>id("pending-show").click();
+    let exports=[];
+    const ActualBlob=window.Blob, click=HTMLAnchorElement.prototype.click;
+    window.Blob=class extends ActualBlob { constructor(parts, options){super(parts,options);exports.push(parts.join(""));} };
+    HTMLAnchorElement.prototype.click=function(){if(!this.download) return click.call(this);};
+    const baseline=[locs(), id("result-count").textContent, id("handoff-text").value];
+    id("export").click();
+    change(source,trusted);change(page,"105");show();
+    check(!out.hidden && out.textContent.includes("Table 66") && out.textContent.includes("physical page 105"),"real locator in separate panel");
+    check(out.querySelector("a").hostname==="www.accessdata.fda.gov" && !out.querySelector("a").hash,"trusted document-only source");
+    id("export").click();
+    check(exports.length===2 && exports[0]===exports[1] && !exports[1].includes("Table 66"),"byte-identical actual exported receipt");
+    check(JSON.stringify(baseline)===JSON.stringify([locs(),id("result-count").textContent,id("handoff-text").value]),"handoff/count unchanged");
+    change(page,"104"); check(out.hidden && !out.textContent,"page dirty clears"); show();
+    check(out.textContent.includes("Table 65") && !out.textContent.includes("Table 66"),"no old table on changed page");
+    change(source,"fda-761467s007-2026:invalid");change(page,"105");show();check(out.hidden,"wrong source blocked");
+    change(source,trusted);change(page,"106");show();check(out.hidden,"wrong physical page blocked");
+    change(page,"105");show();check(!out.hidden,"restored candidate");
+    id("guided-query").dispatchEvent(new Event("input",{bubbles:true}));check(out.hidden && !out.textContent,"search dirty clears");
+    change(source,trusted);change(page,"105");show();submit("EV-302 有肝转移 OS");check(out.hidden,"submitting clears");
+    change(source,trusted);change(page,"105");show();d.querySelector("input[value=synthetic]").click();check(out.hidden,"mode clears");
+    window.Blob=ActualBlob;HTMLAnchorElement.prototype.click=click;
+    d.documentElement.dataset.pendingPageCi="passed";
     d.documentElement.dataset.guidedCi="passed";
   } catch(e) { d.documentElement.dataset.guidedCi="failed"; console.error(e); }
 })();

@@ -9,7 +9,7 @@ def build(parts, parent="", duplicate="", cls="Results", with_panels=True):
 
 def main():
     test()
-    parts='<p>a, ITT RCB at surgery. b, ITT pCR at surgery. c, PD-L1 negative pCR at surgery.</p>'
+    parts='<p>a, ITT RCB 0/1 at surgery. b, ITT pCR at surgery. c, PD-L1 negative pCR at surgery.</p>'
     digest,on=build(parts)
     _,off=build(parts,with_panels=False)
     assert on[:len(off)]==off
@@ -28,10 +28,14 @@ def main():
         ('<p>(a) ITT pCR at surgery</p>', '', '<back><ref id="group"/></back>'),
         ('<p>a, ITT pCR at surgery</p>'.replace('ITT','<ghost xmlns="urn:fake">ITT</ghost>'), '', ''),
         ('<p>a, ITT pCR before surgery</p>', '', ''),
+        ('<p>a, ITT RCB at surgery</p>', '', ''),
+        ('<p>a, ITT RCB 0 at surgery</p>', '', ''),
+        ('<p>a, ITT RCB 0/1 at surgery not reported</p>', '', ''),
+        ('<p>a, expected ITT pCR at surgery</p>', '', ''),
     ]
     for p,h,d in invalid:
         assert not any("panel" in x for x in build(p,h,d)[1])
-    print("synthetic: original candidates unchanged; three compound panel ids; local scope, nine rejection cases, ranked cohort checks",flush=True)
+    print("synthetic: original candidates unchanged; three compound panel ids; local scope, thirteen rejection cases, ranked cohort checks",flush=True)
 
 if __name__=="__main__":
     main()

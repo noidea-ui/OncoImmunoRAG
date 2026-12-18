@@ -1,0 +1,7 @@
+# Synthetic operator dry run
+
+1. Before assignment, run the established disjoint-material and four-cell checks. Generate the eight-row fixture plan with `seal(rows, slots, tasks)`, where slots hold only row, block slot and period, and tasks maps P/Q to the fixture task IDs. Keep this canonical artifact in the operator-only phase. Supply the original trusted copy; do not generate or replace it from participant submissions.
+2. Collect coded rows under the fixed trusted timer. The scorer sees only its task and opaque submission IDs plus coded response: located with approved source, anchor and scope choices, or abstain with approved reason and null locator. No free text. Codebooks are not grading keys. Invalid timely submissions stop this fixture for review, not silently convert to abstention.
+3. Lock independent scores before sending the same plan and complete arm mapping to reconciliation. Reject changed arm, packet, period, partial rows and stale plan. Keep timeout, unscorable and missing starts visible in the denominator.
+
+Run `python3 tests/receiver_handoff_pilot_prereg.py`. This is a fixed synthetic two-task demonstration, no personnel, no production auth or medical scoring. Checksum is artifact consistency only and does not prove freeze time or protect against an operator changing the trusted copy.

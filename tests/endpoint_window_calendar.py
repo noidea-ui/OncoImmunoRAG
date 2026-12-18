@@ -8,12 +8,14 @@ EVENT=r"(?P<event>(?:preoperative\s+)?irradiation|surgery|randomi[sz]ation|enrol
 RELATION=re.compile(rf"\b(?P<n>{NUM})(?:\s*[-–]\s*|\s+)(?P<unit>{CAL})\s+(?:after|from|following|since)\s+(?:the\s+)?{EVENT}\b",re.I)
 DURATION=re.compile(rf"\b{NUM}(?:\s*[-–]\s*|\s+){CAL}(?=\s|[,.;)]|$)",re.I)
 VETO=re.compile(r"\b(?:before|prior to|not|never|no (?:earlier|later|less|more) than|no longer|either|or|between|instead of|rather than|approximately|about|up to)\b|\b[1-9][0-9]*\s*[-–—/]\s*[1-9]",re.I)
+COMPARATOR=re.compile(r"\b(?:within|less than|more than|at least|at most|under|over|maximum|minimum|half|quarter)\b|[<>≤≥±≈~]|(?<=\d)[.,](?=\d)", re.I)
+CITATION=re.compile(r"(?:\[\s*)?\d+(?:\s*[,;–-]\s*\d+)*(?:\s*\])?")
 WORDS=dict(one=1,two=2,three=3,four=4,five=5,six=6,ten=10)
 INLINE={"p","bold","italic","sup","sub","named-content","underline"}
 
 def relation(clause):
     """Recognize only single, explicit exact calendar duration-origin relation."""
-    if VETO.search(clause):
+    if VETO.search(clause) or COMPARATOR.search(clause):
         return None
     durations=list(DURATION.finditer(clause))
     found=list(RELATION.finditer(clause))
@@ -47,6 +49,9 @@ def pieces(paragraph,namespace,enabled):
             raise ValueError("foreign")
         kind=local(node.tag)
         if enabled and kind=="xref" and node.get("ref-type")=="bibr" and not list(node):
+            marker=(node.text or "").strip()
+            if not CITATION.fullmatch(marker) or marker.startswith("[") != marker.endswith("]"):
+                raise ValueError("nonneutral citation")
             segments.append((start,"".join(buffer)))
             buffer.clear()
             pos+=len(node.text or "")

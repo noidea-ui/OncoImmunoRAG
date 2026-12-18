@@ -29,6 +29,7 @@ Typical usage::
 from __future__ import annotations
 
 import re
+from collections import Counter
 from hashlib import sha256
 from io import BytesIO
 from dataclasses import dataclass
@@ -54,7 +55,7 @@ except ImportError:  # pragma: no cover — fallback for slim installs
             "  pip install llama-index-readers-file"
         ) from exc
 
-from ingestion.table_extractor import extract_table_summaries
+from ingestion.table_extractor import _CAPTION_RE, extract_table_summaries
 from utils.config_loader import AppConfig, load_config, resolve_config_path
 
 
@@ -160,9 +161,11 @@ def _pdf_extractor() -> dict[str, object]:
 class _SnapshotPDFReader(PDFReader):
     """Capture only page identities observed while reading one byte snapshot."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, with_layout: bool = False) -> None:
         super().__init__()
         self.locations = {}
+        self.with_layout = with_layout
+        self.layout_text = {}
 
     def load_data(self, file, extra_info=None, fs=None):
         from pypdf import PdfReader
@@ -184,6 +187,8 @@ class _SnapshotPDFReader(PDFReader):
                 "pdf_physical_page": ordinal,
                 "pdf_page_label": label,
             }
+            if self.with_layout:
+                self.layout_text[doc.id_] = page.extract_text(extraction_mode="layout") or ""
             docs.append(doc)
         return docs
 
@@ -326,6 +331,45 @@ def chunk_documents(
     return chunks
 
 
+def _layout_candidates(docs, baseline, reader):
+    """Append same-page candidates; never promote them to standard table summaries."""
+    norm = lambda label: " ".join(label.casefold().split())
+    key = lambda m: (m["pdf_sha256"], m["pdf_physical_page"], norm(m["table_label"]))
+    seen = {key(d.metadata) for d in baseline
+            if all(k in d.metadata for k in ("pdf_sha256", "pdf_physical_page", "table_label"))}
+    proposed = {}
+    ambiguous = set()
+    for doc in docs:
+        location = reader.locations.get(doc.id_)
+        layout = reader.layout_text.get(doc.id_)
+        if not location or not layout:
+            continue
+        layout_counts = Counter(norm(m["full"]) for m in _CAPTION_RE.finditer(layout))
+        plain_counts = Counter(norm(m["full"]) for m in _CAPTION_RE.finditer(doc.text))
+        for table in extract_table_summaries([Document(text=layout, metadata=doc.metadata)]):
+            meta = {**table.metadata, **location}
+            identity = key(meta)
+            label = identity[2]
+            if identity in seen:
+                continue
+            if layout_counts[label] != 1 or plain_counts[label] > 1 or identity in proposed:
+                ambiguous.add(identity)
+                continue
+            if meta.get("column_count", 0) < 2:
+                continue
+            proposed[identity] = (table, meta)
+    candidates = []
+    for identity, (table, meta) in proposed.items():
+        if identity in ambiguous:
+            continue
+        meta.update(section_type="layout_table_candidate", chunk_id=len(baseline) + len(candidates))
+        provenance = ["pdf_sha256", "pdf_physical_page", "pdf_page_label"]
+        candidates.append(Document(text=table.text, metadata=meta,
+                                   excluded_embed_metadata_keys=["file_path", *provenance],
+                                   excluded_llm_metadata_keys=provenance))
+    return candidates
+
+
 def parse_pdfs(
     data_dir: str | Path | None = None,
     files: list[str | Path] | None = None,
@@ -333,6 +377,7 @@ def parse_pdfs(
     *,
     include_tables: bool = True,
     preserve_pdf_page_provenance: bool = False,
+    recover_layout_table_candidates: bool = False,
 ) -> tuple[list[Document], list[Document]]:
     """Load PDFs and chunk them in one call.
 
@@ -345,7 +390,10 @@ def parse_pdfs(
           when ``include_tables`` is true (default).
     """
     cfg = config or load_config()
-    snapshot_reader = _SnapshotPDFReader() if preserve_pdf_page_provenance else None
+    if recover_layout_table_candidates and not (preserve_pdf_page_provenance and include_tables):
+        raise ValueError("Layout candidates require table ingestion and verified PDF provenance")
+    snapshot_reader = (_SnapshotPDFReader(with_layout=recover_layout_table_candidates)
+                       if preserve_pdf_page_provenance else None)
     file_docs = load_pdfs(data_dir=data_dir, files=files, _snapshot_reader=snapshot_reader)
     chunk_docs = chunk_documents(
         file_docs,
@@ -354,6 +402,8 @@ def parse_pdfs(
         include_tables=include_tables,
         _locations=snapshot_reader.locations if snapshot_reader else None,
     )
+    if recover_layout_table_candidates:
+        chunk_docs.extend(_layout_candidates(file_docs, chunk_docs, snapshot_reader))
     return file_docs, chunk_docs
 
 

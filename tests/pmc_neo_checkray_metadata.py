@@ -23,16 +23,17 @@ def flag(value):
     return value.lower() if isinstance(value, str) and value.lower() in {'yes', 'no'} else 'unknown'
 
 
-def main():
+def main(fixtures=NEO_CHECKRAY_FIXTURES):
     test()
     test_transport()
     assert safe_asset({"pdf_url": "s3://pmc-oa-opendata/PMC1.1/a.pdf?md5=" + "a"*32}, "pdf_url", "PMC1.1", ".pdf") == {"path": "/PMC1.1/a.pdf", "md5": "a"*32}
     opener = build_opener(NoRedirect())
-    for row in NEO_CHECKRAY_FIXTURES:
+    for row in fixtures:
         pmc = row[0]
-        status = {"pmcid": pmc, "candidate_version": 1}
+        metadata_path = f"/metadata/{pmc}.1.json"
+        status = {"pmcid": pmc, "candidate_version": 1, "metadata_path": metadata_path}
         try:
-            request = Request(f"https://{HOST}/metadata/{pmc}.1.json", headers={
+            request = Request(f"https://{HOST}{metadata_path}", headers={
                 "Accept": "application/json, application/octet-stream, binary/octet-stream"})
             with opener.open(request,timeout=12) as res:
                 mime = res.headers.get_content_type().lower()

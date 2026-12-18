@@ -137,7 +137,7 @@ class Queue:
         registry={k:v.receipt for k,v in self._manifest.items()}
         result=select(self._request.wanted,projected,registry,enabled=True)
         wanted=dict(zip(NAMES,self._request.wanted))
-        if result["status"]=="exact" and any(wanted[name].state!="require" for name in ("report_role","claim_type","endpoint")):
+        if result["status"]=="exact" and any(wanted[name].state!="require" for name in ("report_role","claim_type","endpoint","purpose")):
             return {"status":"navigation_only"}
         return result
 
@@ -159,8 +159,8 @@ def test():
     rb=Receipt(*location_key(b),axes("unannotated",report_role=k("protocol"),claim_type=k("planned"),
                                     endpoint=k("pcr"),purpose=k("primary"),origin=Field("reviewed_unknown")))
     independent=(IndependentReview(a,ra),IndependentReview(b,rb))
-    exact=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),origin=r("surgery"))
-    unknown=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),origin=Field("report_unknown"))
+    exact=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),purpose=r("primary"),origin=r("surgery"))
+    unknown=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),purpose=r("primary"),origin=Field("report_unknown"))
     baseline=b"frozen legacy export"
     good=ParserSnapshot(a.source,a.sha,"v1","parsed",(a,b))
     source2=ParserSnapshot("synthetic-v2","d"*64,"v2","parsed",(a,b))
@@ -188,7 +188,7 @@ def test():
     assert not trusted.receive(t,"wrong-version") and not trusted.receive(t,packets["failure"])
     assert trusted.reset(a.source,a.sha,list(exact),version="v1") is None
     assert trusted.exact_export(baseline)==(baseline,ra)
-    for missing in ("report_role","claim_type","endpoint"):
+    for missing in ("report_role","claim_type","endpoint","purpose"):
         ask=tuple(Field("any") if field==missing else exact[i] for i,field in enumerate(NAMES))
         loose=trusted.reset(a.source,a.sha,ask,version="v1")
         assert trusted.receive(loose,"good") and trusted.reviewed()["status"]=="navigation_only"

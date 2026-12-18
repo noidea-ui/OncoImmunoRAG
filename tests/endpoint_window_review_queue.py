@@ -64,32 +64,50 @@ class Queue:
         self._enabled=enabled
         self._fresh=None
         self._request=None
+        self._terminal=False
+        self._inside_parser=False
+        self._interrupted=False
         self._trusted_parser=trusted_parser
         self._items=()
         self._state="idle"
 
     def reset(self,source,sha,want,*,version):
+        if self._inside_parser:
+            self._interrupted=True
+            return None
         if not (isinstance(source,str) and source and isinstance(sha,str)
                 and HEX.fullmatch(sha) and isinstance(version,str) and version
                 and valid_fields(want,request=True)):
             return None
         self._request=Request(source,sha,version,want)
         self._fresh=object()
+        self._terminal=False
         self._items=()
         self._state="idle"
         return self._fresh
 
     def receive(self,generation,parser_input):
         # Generation token is server-created, used by instance identity only.
-        if (not self._enabled or self._fresh is None or generation is not self._fresh
+        if self._inside_parser:
+            self._interrupted=True
+            return False
+        if (not self._enabled or self._terminal or self._fresh is None or generation is not self._fresh
                 or not callable(self._trusted_parser)):
             return False
         request=self._request
-        snapshot=self._trusted_parser(parser_input)
-        if (generation is not self._fresh or type(snapshot) is not ParserSnapshot or
+        self._inside_parser=True
+        self._interrupted=False
+        try:
+            snapshot=self._trusted_parser(parser_input)
+        except Exception:
+            return False
+        finally:
+            self._inside_parser=False
+        if (self._interrupted or generation is not self._fresh or type(snapshot) is not ParserSnapshot or
                 (snapshot.source,snapshot.sha,snapshot.version)!=(request.source,request.sha,request.version)
                 or snapshot.state not in ("parsed","parse_failed") or type(snapshot.items) is not tuple):
             return False
+        self._terminal=True
         if snapshot.state=="parse_failed":
             self._items=()
             self._state="parse_failed"
@@ -161,6 +179,8 @@ def test():
     trusted=Queue(independent_manifest=independent,enabled=True,trusted_parser=parser)
     t=trusted.reset(a.source,a.sha,exact,version="v1")
     assert trusted.receive(t,"good") and trusted.exact_export(baseline)==(baseline,ra)
+    assert not trusted.receive(t,"good") and trusted.exact_export(baseline)==(baseline,ra)
+    assert not trusted.receive(t,"failure") and trusted.exact_export(baseline)==(baseline,ra)
     for wrong in (True,1,1.0,False,None,g,object()):
         assert not trusted.receive(wrong,"failure")
     assert not trusted.receive(t,"wrong-version") and not trusted.receive(t,packets["failure"])
@@ -180,10 +200,23 @@ def test():
     newer=trusted.reset(a.source,a.sha,exact,version="v1")
     assert trusted.receive(newer,"tamper")
     assert trusted.reviewed()["status"]=="abstain" and trusted.exact_export(baseline) is baseline
+    assert not trusted.receive(newer,"conflict")
+    assert trusted.reviewed()["status"]=="abstain"
+    newer=trusted.reset(a.source,a.sha,exact,version="v1")
     assert trusted.receive(newer,"conflict")
     assert trusted.reviewed()["status"]=="conflict" and trusted.exact_export(baseline) is baseline
+    assert not trusted.receive(newer,"failure")
+    assert trusted.reviewed()["status"]=="conflict"
+    newer=trusted.reset(a.source,a.sha,exact,version="v1")
     assert trusted.receive(newer,"failure")
     assert trusted.pending()==("parse_failed",()) and trusted.reviewed()["status"]=="parse_failed"
+    assert not trusted.receive(newer,"good") and trusted.reviewed()["status"]=="parse_failed"
+    def recursive_parser(_):
+        assert reentrant.reset(a.source,a.sha,exact,version="v1") is None
+        return good
+    reentrant=Queue(enabled=True, trusted_parser=recursive_parser)
+    rt=reentrant.reset(a.source,a.sha,exact,version="v1")
+    assert not reentrant.receive(rt,"good") and reentrant.pending()==("idle",())
     changed=trusted.reset(source2.source,source2.sha,exact,version="v2")
     assert trusted.receive(changed,"new-source") and trusted.pending()==("no_candidates",())
     off=Queue(independent_manifest=independent,trusted_parser=parser)

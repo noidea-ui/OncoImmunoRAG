@@ -81,6 +81,9 @@
       <select id="protocol-version"><option value="">Select a pinned version</option><option value="1">Version 1</option></select>
       <button type="button" class="plain" id="protocol-show">Show known sections</button>
       <div id="protocol-output" role="status" hidden></div>
+      <label for="protocol-note-section">Chapter for manual navigation note</label>
+      <select id="protocol-note-section" disabled><option value="">Select a chapter for a note</option></select>
+      <textarea id="protocol-note" aria-label="Navigation only; local evidence unverified" readonly hidden rows="5"></textarea>
     </section>
     <section class="pane" aria-labelledby="local-title">
       <h2 id="local-title">待核段落候选 / Pending section locations</h2>

@@ -7,7 +7,7 @@ CAL=r"(?:months?|years?|mos?\.?|yrs?\.?)"
 EVENT=r"(?P<event>(?:preoperative\s+)?irradiation|surgery|randomi[sz]ation|enrollment)"
 RELATION=re.compile(rf"\b(?P<n>{NUM})(?:\s*[-–]\s*|\s+)(?P<unit>{CAL})\s+(?:after|from|following|since)\s+(?:the\s+)?{EVENT}\b",re.I)
 DURATION=re.compile(rf"\b{NUM}(?:\s*[-–]\s*|\s+){CAL}(?=\s|[,.;)]|$)",re.I)
-VETO=re.compile(r"\b(?:before|prior to|not|never|no longer|either|or|between|instead of|rather than|approximately|about|up to)\b|\b[1-9][0-9]*\s*[-–—/]\s*[1-9]",re.I)
+VETO=re.compile(r"\b(?:before|prior to|not|never|no (?:earlier|later|less|more) than|no longer|either|or|between|instead of|rather than|approximately|about|up to)\b|\b[1-9][0-9]*\s*[-–—/]\s*[1-9]",re.I)
 WORDS=dict(one=1,two=2,three=3,four=4,five=5,six=6,ten=10)
 INLINE={"p","bold","italic","sup","sub","named-content","underline"}
 

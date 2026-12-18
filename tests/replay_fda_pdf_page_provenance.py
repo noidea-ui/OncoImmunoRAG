@@ -1,4 +1,4 @@
-"""Frozen engineering replay for public FDA snapshot A; no clinical scoring."""
+"""Frozen engineering replay for public FDA snapshot B; no clinical scoring."""
 from collections import Counter
 from hashlib import sha256
 import json
@@ -11,9 +11,9 @@ from llama_index.core.schema import MetadataMode
 from ingestion.pdf_parser import parse_pdfs
 from utils.config_loader import AppConfig
 
-URL = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2024/125554s125lbl.pdf"
-EXPECTED = "fcb79140950c7c7634db5ae8945435de0c9c20b32508e113da981f9a9c00984c"
-WINDOWS = (("table 69", 139), ("table 74", 148))
+URL = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761467s007lbl.pdf"
+EXPECTED = "550f2e5e64792ec0cfd54b477014e22f1bd743d52034e164491927ae44f28c64"
+WINDOWS = (("table 65", 104), ("table 66", 105))
 LIMIT = 25 * 1024 * 1024
 
 class NoRedirect(HTTPRedirectHandler):
@@ -29,12 +29,15 @@ def obtain(path):
         print("fda_single_request_start", flush=True)
         try:
             with build_opener(NoRedirect()).open(req, timeout=30) as f:
+                print("source_response", f.status, f.headers.get_content_type(), flush=True)
                 data = f.read(LIMIT + 1)
         except Exception as exc:
             print("source_blocked", type(exc).__name__, getattr(exc, "code", None))
             return False
-    if len(data) > LIMIT or not data.startswith(b"%PDF-") or sha256(data).hexdigest() != EXPECTED:
-        print("source_blocked_bytes_or_snapshot")
+    error = ("oversize" if len(data) > LIMIT else "not_pdf" if not data.startswith(b"%PDF-")
+             else "hash_mismatch" if sha256(data).hexdigest() != EXPECTED else None)
+    if error:
+        print("source_blocked", error, "sampled_bytes", len(data))
         return False
     path.write_bytes(data)
     print("locked_snapshot_verified", flush=True)
@@ -64,7 +67,7 @@ def summarize(chunks, trusted):
 
 def main():
     with TemporaryDirectory() as tmp:
-        path = Path(tmp) / "locked-a.pdf"
+        path = Path(tmp) / "locked-b.pdf"
         if not obtain(path):
             raise SystemExit(2)
         cfg = AppConfig("", "unused", 1024, 200)

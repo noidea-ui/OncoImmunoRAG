@@ -37,7 +37,45 @@ def scopes(text):
 def text_of(node):
     return " ".join(node.itertext()).strip()
 
-def units(raw,sha,doc):
+# A marker must start a local block or follow an explicit clause separator.
+# The identifier constructed here is an internal tuple, not a clickable link.
+PANEL = re.compile(r"(?:^|(?<=[.;]))\s*(?:\(([a-z])\)|([a-z])[,.)])\s+", re.I)
+RANGE = re.compile(r"\b[a-z]\s*[–—-]\s*[a-z]\b", re.I)
+
+def panel_clauses(caption,namespace):
+    blocks=[n for n in caption if ns(n.tag)==namespace and local(n.tag)=="p"]
+    if not blocks:
+        return []
+    found={}
+    for block in blocks:
+        if any(ns(n.tag)!=namespace or local(n.tag) in STOP for n in block.iter()):
+            return []
+        text=text_of(block)
+        marks=list(PANEL.finditer(text))
+        for pos,match in enumerate(marks):
+            letter=(match[1] or match[2]).lower()
+            clause=text[match.end():marks[pos+1].start() if pos+1<len(marks) else len(text)].strip()
+            if letter in found or RANGE.search(clause):
+                return []
+            found[letter]=clause
+    return list(found.items())
+
+def panel_units(node,namespace,sha,doc,key,role):
+    caps=[n for n in node if local(n.tag)=="caption" and ns(n.tag)==namespace]
+    if len(caps)!=1:
+        return []
+    units=[]
+    for letter,clause in panel_clauses(caps[0], namespace):
+        fields=scopes(clause)
+        if any(len(values)!=1 for values in fields):
+            continue
+        if fields[0] == {"per_protocol"} or fields[2] != {"surgery"}:
+            continue
+        units.append(dict(doc=doc,id=(sha,key,letter),text=clause,terms=Counter(tokens(clause)),
+                          fields=fields,role=role,part=None))
+    return units
+
+def units(raw,sha,doc,*,with_panels=False):
     root=parse(raw); namespace=ns(root.tag)
     bodies=[n for n in root if local(n.tag)=="body" and ns(n.tag)==namespace]
     if len(bodies)!=1:
@@ -70,6 +108,8 @@ def units(raw,sha,doc):
                     part="sample_size" if title=="sample size" else "primary_endpoint" if title=="primary objective and endpoint" else None
                     out.append(dict(doc=doc,id=key,text=text,terms=Counter(tokens(text)),
                                     fields=scopes(text),role=klass,part=part))
+                if with_panels and kind=="fig":
+                    out.extend(panel_units(node,namespace,sha,doc,key,klass))
             walk(node,klass)
     walk(bodies[0],"unknown")
     return out
@@ -89,7 +129,7 @@ def rank(pool,query):
                 weight+=math.log(1+(n-df[term]+.5)/(df[term]+.5))*freq*2.2/(freq+1.2*(.25+.75*length/avg))
         if weight>0:
             scored.append((weight,d))
-    return sorted(scored,key=lambda x:(-x[0],x[1]["doc"],x[1]["id"]))[:K]
+    return sorted(scored,key=lambda x:(-x[0],x[1]["doc"],repr(x[1]["id"])))[:K]
 
 def choose(ranked,requirements,role,check_role):
     eligible=[]

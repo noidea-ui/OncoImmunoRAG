@@ -49,16 +49,18 @@ def propositions(raw,digest):
     # Explicit competing definitions, even repetitions, cannot authorize a unit.
     return {out[0]["section"]:out[0]} if len(out)==declared==1 else {}
 
-def apply(ranked,requirements,role,check_role, *, intent, enabled=False, verified=None):
+def apply(ranked,requirements,role,check_role, *, intent, enabled=False, verified=None, snapshots=None):
     if not enabled or intent!="definition" or requirements!=((),("rcb",),("surgery",)):
         return choose(ranked,requirements,role,check_role)
     replaced=[]
     verified=verified or {}
+    snapshots=snapshots or {}
     for score,unit in ranked:
         # The fixture caller binds verified propositions to (doc, section).
         # Leave other units in the same ranked pool, but out of this intent gate.
         record=verified.get((unit["doc"],unit["id"]))
-        if record:
+        if (record and record["section"]==unit["id"] and
+                record["source_sha256"]==snapshots.get(unit["doc"])):
             replaced.append((score,{**unit,"fields":(set(),{"rcb"},{"surgery"})}))
     return choose(replaced,requirements,role,check_role)
 
@@ -80,9 +82,10 @@ def main():
         old=choose(ranked,req,"planned",check_role)
         assert old is None
         assert apply(ranked,req,"planned",check_role,intent="definition",enabled=False,verified=bound)==old
-        assert apply(ranked,req,"planned",check_role,intent="definition",enabled=True,verified=bound)==(0,"s","planned")
+        assert apply(ranked,req,"planned",check_role,intent="definition",enabled=True,verified=bound,snapshots={0:digest})==(0,"s","planned")
+        assert apply(ranked,req,"planned",check_role,intent="definition",enabled=True,verified=bound,snapshots={0:"0"*64}) is None
         for intent in ("observed","sample-size","unknown"):
-            assert apply(ranked,req,"planned",check_role,intent=intent,enabled=True,verified=bound)==old
+            assert apply(ranked,req,"planned",check_role,intent=intent,enabled=True,verified=bound,snapshots={0:digest})==old
     for bad,tail in (
         ('<p>The primary endpoint is pCR at surgery.</p>',''),
         ('<p>The primary endpoint is RCB 0 at surgery.</p>',''),

@@ -28,7 +28,7 @@ def sentence_link(text):
     # The earlier grammar normalizes irradiation; maintain original qualifier
     # explicitly, including the supported postoperative spelling.
     simplified=raw if q!="postoperative" else re.sub(r"\bpostoperative\s+irradiation\b","irradiation",raw)
-    point_prefix=simplified.startswith("at ")
+    point_prefix=simplified.startswith("at ") and not simplified.startswith("at most ")
     timing=interpret(simplified[3:] if point_prefix else simplified)
     if not timing or point_prefix and timing.kind!="exact_point":
         return None

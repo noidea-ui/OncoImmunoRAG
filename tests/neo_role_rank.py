@@ -71,7 +71,7 @@ def panel_units(node,namespace,sha,doc,key,role):
             continue
         if fields[0] == {"per_protocol"} or fields[2] != {"surgery"}:
             continue
-        units.append(dict(doc=doc,id=(sha,key,letter),text=clause,terms=Counter(tokens(clause)),
+        units.append(dict(doc=doc,id=key,panel=letter,snapshot_sha=sha,text=clause,terms=Counter(tokens(clause)),
                           fields=fields,role=role,part=None))
     return units
 
@@ -114,6 +114,9 @@ def units(raw,sha,doc,*,with_panels=False):
     walk(bodies[0],"unknown")
     return out
 
+def unit_key(unit):
+    return (unit["snapshot_sha"],unit["id"],unit["panel"]) if "panel" in unit else unit["id"]
+
 def rank(pool,query):
     q=set(tokens(query)); n=len(pool)
     if not q or not n:return []
@@ -129,7 +132,7 @@ def rank(pool,query):
                 weight+=math.log(1+(n-df[term]+.5)/(df[term]+.5))*freq*2.2/(freq+1.2*(.25+.75*length/avg))
         if weight>0:
             scored.append((weight,d))
-    return sorted(scored,key=lambda x:(-x[0],x[1]["doc"],repr(x[1]["id"])))[:K]
+    return sorted(scored,key=lambda x:(-x[0],x[1]["doc"],repr(unit_key(x[1]))))[:K]
 
 def choose(ranked,requirements,role,check_role):
     eligible=[]
@@ -141,7 +144,7 @@ def choose(ranked,requirements,role,check_role):
         eligible.append((score,unit))
     if not eligible or len(eligible)>1 and abs(eligible[0][0]-eligible[1][0])<1e-12:
         return None
-    return (eligible[0][1]["doc"],eligible[0][1]["id"],eligible[0][1]["role"])
+    return (eligible[0][1]["doc"],unit_key(eligible[0][1]),eligible[0][1]["role"])
 
 def test():
     fixtures=[dict(doc="p",id="z",terms=Counter(tokens("ITT RCB at surgery")), fields=scopes("ITT RCB at surgery"), role="planned"),

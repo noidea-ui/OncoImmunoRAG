@@ -99,3 +99,64 @@
     d.documentElement.dataset.guidedCi="passed";
   } catch(e) { d.documentElement.dataset.guidedCi="failed"; console.error(e); }
 })();
+
+(() => {
+  // Fixed development-catalogue engineering cases, not independent gold.
+  const jco="JCO, online October 2024 (2025 issue)";
+  const ann="Annals of Oncology, 2026 issue (5-year minimum follow-up; not a 5-year landmark)";
+  const itt="Intention-to-treat", pd="Tumor PD-L1 ≥1%";
+  const os="Overall survival (interim)";
+  const jurl="https://doi.org/10.1200/JCO.24.00340", aurl="https://doi.org/10.1016/j.annonc.2025.09.139";
+  const tests=[
+    ["earlier-ITT",jco,itt,"OS",[jco,itt,os,"Figure 1B"],jurl],
+    ["updated-ITT",ann,itt,"OS",[ann,itt,os,"Figure 2A · ITT"],aurl],
+    ["earlier-PDL1",jco,pd,"OS",[jco,pd,os,"Figure 2B"],jurl],
+    ["updated-PDL1",ann,pd,"OS",[ann,pd,os,"Figure 2A · PD-L1 ≥1%"],aurl],
+    ["two-versions","",itt,"OS",null,null],
+    ["missing-PFS",ann,itt,"PFS",null,null]
+  ];
+  // The article-only receiver shares a fixed DOI→report-version crosswalk.
+  // It sees no question or original selection, like the structured receiver.
+  const versions=new Map([[jurl,jco],[aurl,ann]]);
+  const id=k=>document.getElementById(k);
+  const check=(v,m)=>{if(!v)throw Error(m);};
+  const real=HTMLAnchorElement.prototype.click, BlobClass=window.Blob;
+  try {
+    const publicMode=document.querySelector("input[value=public]");
+    if(!publicMode.checked)publicMode.click();
+    const counts={article:[0,0,0,0], structured:[0,0,0,0]};
+    const outputs=[];
+    for(const [name,version,pop,term,gold,url] of tests){
+      id("reset").click();
+      id("scope-version").value=version; id("scope-population").value=pop;
+      id("guided-query").value="CheckMate 274 "+term; id("filters").requestSubmit();
+      const hand=id("handoff-text").value;
+      const locations=[...id("families").querySelectorAll("[data-location]")];
+      if(!gold){
+        check(locations.length===(name==="two-versions"?2:0),name+" frozen upstream count");
+        check(!hand,name+" withheld exact handoff");outputs.push([name,"not-unique"]);continue;
+      }
+      check(locations.length===1 && hand,name+" unique");
+      const source=locations[0].querySelector("a.source-link");
+      const srcDOI=hand.split("\n").at(-1).match(/https:\/\/doi\.org\/\S+$/)?.[0];
+      check(srcDOI===url && source && !source.hash,name+" article identity and no deep link");
+      let captured;
+      window.Blob=class extends BlobClass {constructor(parts,options){super(parts,options);captured=parts.join("");}};
+      HTMLAnchorElement.prototype.click=()=>{};
+      id("export").click();
+      window.Blob=BlobClass; HTMLAnchorElement.prototype.click=real;
+      const all=JSON.parse(captured).families.flatMap(f=>f.locations);
+      check(all.length===1 && "https://doi.org/"+all[0].doi===url,name+" same upstream report");
+      const [row]=all;
+      const structured=[row.version,row.population,row.endpoint,row.source_location];
+      check(hand.includes(gold[1]) && hand.includes(gold[3]),name+" visible handoff");
+      const article=[versions.get(url),null,null,null];
+      for(const [arm,result] of Object.entries({article,structured}))
+        result.forEach((v,i)=>{ if(v===gold[i])counts[arm][i]++;else check(v==null,name+" wrong "+arm+" "+i); });
+      outputs.push([name,article.every((v,i)=>v===gold[i]),structured.every((v,i)=>v===gold[i])]);
+    }
+    check(JSON.stringify(counts)===JSON.stringify({article:[4,0,0,0],structured:[4,4,4,4]}),"frozen metrics");
+    document.documentElement.dataset.crossReportCi=JSON.stringify({counts,outputs});
+  } catch(e) { document.documentElement.dataset.crossReportError=e.message; }
+  finally { window.Blob=BlobClass; HTMLAnchorElement.prototype.click=real; }
+})();

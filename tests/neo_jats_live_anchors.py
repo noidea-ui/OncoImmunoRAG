@@ -1,4 +1,5 @@
 """Pinned locator audit only; no semantic gold or ranking."""
+import hashlib
 import json
 from urllib.request import build_opener, Request
 from urllib.error import URLError
@@ -17,7 +18,7 @@ def selected(raw,digest):
     info=inventory(raw,digest)
     root=parse(raw)
     namespace=ns(root.tag)
-    bodies=[n for n in root if n.tag==root.tag.replace("article","body")]
+    bodies=[n for n in root if local(n.tag)=="body" and ns(n.tag)==namespace]
     nodes=list(own_nodes(bodies[0], namespace)) if len(bodies)==1 else []
     nodes_by_id={key:n for n in nodes for key in ids(n)}
     selected=[]
@@ -35,6 +36,8 @@ def selected(raw,digest):
 
 def main():
     test()
+    raw=b\'<article xmlns="urn:article"><body><sec id="s"><title>Results</title></sec><sec id="opaque"><title>Other</title></sec></body></article>\'
+    assert selected(raw,hashlib.sha256(raw).hexdigest())["targets_capped"] == [{"id":"s","kind":"sec","class":"results"}]
     opener=build_opener(NoRedirect())
     for pin,digest in zip(PINS,SHAS):
         pmc=pin[0]

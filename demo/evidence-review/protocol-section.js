@@ -46,7 +46,7 @@
       "NAVIGATION ONLY — local evidence unverified.",
       active.rec.name+" ("+active.source+"."+active.rec.version+")",
       "JATS snapshot SHA-256: "+active.rec.sha,
-      "Registered section: "+label,
+      "Navigation section: "+label,
       "Publisher document (whole article): "+active.rec.url
     ].join("\n");
     note.hidden=false;

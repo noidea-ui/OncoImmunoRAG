@@ -10,6 +10,7 @@
   <script defer src="catalog.js"></script>
   <script defer src="app.js"></script>
   <script defer src="pending-page.js"></script>
+  <script defer src="pending-section.js"></script>
 </head>
 <body>
   <a class="skip" href="#results">Skip to evidence results</a>
@@ -70,6 +71,18 @@
         <noscript><p>This prototype needs JavaScript to filter its bundled offline catalog.</p></noscript>
       </section>
     </div>
+    <section class="pane" aria-labelledby="local-title">
+      <h2 id="local-title">待核段落候选 / Pending section locations</h2>
+      <p class="muted">Synthetic navigation example; no live extraction or review.</p>
+      <label for="local-source">Example source</label>
+      <select id="local-source"><option value="">Select a source</option><option value="synthetic-A">Example A</option><option value="synthetic-B">Example B</option></select>
+      <label for="local-version">Example version</label>
+      <select id="local-version"><option value="">Select a version</option><option value="v1">Version 1</option><option value="v2">Version 2</option></select>
+      <label for="local-section">Example section</label>
+      <select id="local-section"><option value="">Select a section</option><option>Example section</option><option>Other section</option></select>
+      <button type="button" class="plain" id="local-show">Show example locations</button>
+      <div id="local-output" role="status" hidden></div>
+    </section>
     <section class="pane" aria-labelledby="pending-title">
       <h2 id="pending-title">待核原页候选 / Pending source page</h2>
       <p>Separate development example, not a match for the current search. This is a fixed offline replay; no live PDF processing.</p>

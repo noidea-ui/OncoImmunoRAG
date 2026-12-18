@@ -13,6 +13,13 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 HOST="pmc-oa-opendata.s3.amazonaws.com"
 BY="https://creativecommons.org/licenses/by/4.0/"
+# Fixed .1 candidates only. Role and NCT are study-design context, not
+# identity or version facts verified by the provider metadata decoder.
+NEO_CHECKRAY_CONTEXT = ("NCT03875573", "protocol", "primary results")
+NEO_CHECKRAY_FIXTURES = (
+    ("PMC8343924","34362344","10.1186/s12885-021-08601-1"),
+    ("PMC13375581","42350643","10.1038/s41591-026-04453-z"),
+)
 FIXTURES=(("PMC10897541","38280376","10.1016/j.xcrm.2024.101393"),
           ("PMC6820606","31542806","10.1007/s00280-019-03954-8"))
 
@@ -86,7 +93,7 @@ def distinct_fields(pairs):
     return out
 
 def decode(row,mime,raw):
-    if not (mime in {"application/json","application/octet-stream"}
+    if not (mime in {"application/json","application/octet-stream","binary/octet-stream"}
             or re.fullmatch(r"application/[a-z0-9._-]+\+json",mime)):
         raise InvalidMetadata("unexpected_content_type")
     if len(raw)>65536:
@@ -108,11 +115,14 @@ def test_transport():
     pmc,pmid,doi=row
     data=dict(pmcid=pmc,pmid=pmid,doi=doi,version=1)
     raw=json.dumps(data).encode()
-    for media in ("application/json","application/octet-stream","application/vnd.pmc+json"):
+    for media in ("application/json","application/octet-stream","binary/octet-stream","application/vnd.pmc+json"):
         assert decode(row,media,raw)["identity_matches"]
     scenarios=[
       ("text/html",b"<html>","unexpected_content_type"),
       ("application/octet-stream",b"<html>","invalid_json"),
+      ("binary/octet-stream",b"<html>","invalid_json"),
+      ("binary/octet-stream",b"\xff","invalid_json"),
+      ("binary/octet-stream",b"{}","invalid_schema"),
       ("application/json",b"{","invalid_json"),
       ("application/json",b" " * 65537,"too_large"),
       ("application/json",b"{}","invalid_schema"),
@@ -127,7 +137,7 @@ def test_transport():
             assert str(exc)==error
         else:
             raise AssertionError(error)
-    print("synthetic transport: 3 accepted types, 8 fail-closed cases")
+    print("synthetic transport: 4 accepted types, 11 fail-closed cases")
 
 def main():
     test()
@@ -139,7 +149,7 @@ def main():
         info=dict(pmcid=row[0],requested_version=1)
         try:
             request=Request(f"https://{HOST}/metadata/{row[0]}.1.json",headers={
-                "Accept":"application/json, application/octet-stream"})
+                "Accept":"application/json, application/octet-stream, binary/octet-stream"})
             with opener.open(request,timeout=12) as res:
                 mime=res.headers.get_content_type().lower()
                 info.update(http=res.status, mime=mime if re.fullmatch(

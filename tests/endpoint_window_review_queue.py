@@ -1,7 +1,7 @@
 """Offline workbench adapter fixture; no web UI, persistence, uploads or network."""
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from endpoint_window_reviewed_spans import (Field, Receipt, axes, key,
+from endpoint_window_reviewed_spans import (Field, Receipt, NAMES, axes, key, valid_fields,
                                              select, synthetic as prior)
 from endpoint_window_typed_scope import ANCHOR, HEX
 
@@ -30,13 +30,28 @@ class IndependentReview:
     location: Location
     receipt: Receipt
 
+@dataclass(frozen=True)
+class Request:
+    source: str
+    sha: str
+    version: str
+    wanted: tuple
+
+@dataclass(frozen=True)
+class ParserSnapshot:
+    source: str
+    sha: str
+    version: str
+    state: str
+    items: tuple
+
 class Queue:
     """Independent review manifest supplied only by trusted runtime dependency.
 
     Constructor injection models that dependency in these fixtures. No caller
     action approves a pending location, no guessed links are produced.
     """
-    def __init__(self, *, independent_manifest=None, enabled=False):
+    def __init__(self, *, independent_manifest=None, enabled=False, trusted_parser=None):
         manifest={}
         for entry in independent_manifest or ():
             if (not isinstance(entry,IndependentReview) or not valid_location(entry.location)
@@ -47,31 +62,40 @@ class Queue:
             manifest[key(entry.receipt)]=entry
         self._manifest=MappingProxyType(manifest)
         self._enabled=enabled
-        self._fresh=0
+        self._fresh=None
+        self._request=None
+        self._trusted_parser=trusted_parser
         self._items=()
-        self._source=None
-        self._sha=None
-        self._want=()
         self._state="idle"
 
-    def reset(self,source,sha,want):
-        self._fresh+=1
-        self._source=source
-        self._sha=sha
-        self._want=want
+    def reset(self,source,sha,want,*,version):
+        if not (isinstance(source,str) and source and isinstance(sha,str)
+                and HEX.fullmatch(sha) and isinstance(version,str) and version
+                and valid_fields(want,request=True)):
+            return None
+        self._request=Request(source,sha,version,want)
+        self._fresh=object()
         self._items=()
         self._state="idle"
         return self._fresh
 
-    def receive(self,generation,items,*,parse_ok):
-        if not self._enabled or generation!=self._fresh:
+    def receive(self,generation,parser_input):
+        # Generation token is server-created, used by instance identity only.
+        if (not self._enabled or self._fresh is None or generation is not self._fresh
+                or not callable(self._trusted_parser)):
             return False
-        self._items=()
-        if parse_ok is not True:
+        request=self._request
+        snapshot=self._trusted_parser(parser_input)
+        if (generation is not self._fresh or type(snapshot) is not ParserSnapshot or
+                (snapshot.source,snapshot.sha,snapshot.version)!=(request.source,request.sha,request.version)
+                or snapshot.state not in ("parsed","parse_failed") or type(snapshot.items) is not tuple):
+            return False
+        if snapshot.state=="parse_failed":
+            self._items=()
             self._state="parse_failed"
             return True
-        self._items=tuple(loc for loc in items[:3] if valid_location(loc)
-                          and (loc.source,loc.sha)==(self._source,self._sha))
+        self._items=tuple(loc for loc in snapshot.items[:3] if valid_location(loc)
+                          and (loc.source,loc.sha)==(request.source,request.sha))
         self._state="navigation_only" if self._items else "no_candidates"
         return True
 
@@ -93,11 +117,14 @@ class Queue:
         if not any(projected):
             return {"status":"no_independent_review"}
         registry={k:v.receipt for k,v in self._manifest.items()}
-        return select(self._want,projected,registry,enabled=True)
+        return select(self._request.wanted,projected,registry,enabled=True)
 
     def exact_export(self,legacy_payload):
         selection=self.reviewed()
         if not self._enabled or selection["status"]!="exact":
+            return legacy_payload
+        wanted=dict(zip(NAMES,self._request.wanted))
+        if any(wanted[name].state!="require" for name in ("report_role","claim_type","endpoint")):
             return legacy_payload
         # The only added scope comes from the immutable trusted manifest.
         return legacy_payload,selection["reviewed_receipt"]

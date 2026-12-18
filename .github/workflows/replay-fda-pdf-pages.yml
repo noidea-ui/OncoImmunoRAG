@@ -1,7 +1,7 @@
-name: Synthetic PDF NLTK preflight (no FDA)
+name: Checked FDA B page provenance replay
 on:
   push:
-    branches: ['dot/evidence-ingestion-nltk-preflight']
+    branches: ['dot/evidence-ingestion-fda-b-checked']
 permissions:
   contents: read
 jobs:
@@ -33,3 +33,8 @@ jobs:
           export NLTK_DATA="$HOME/onco-preflight-nltk"
           "$HOME/onco-preflight-venv/bin/python" tests/replay_pdf_page_provenance.py
           "$HOME/onco-preflight-venv/bin/python" tests/preflight_nltk_pdf.py
+      - name: Replay one verified frozen FDA B PDF
+        run: |
+          export PYTHONPATH=src
+          export NLTK_DATA="$HOME/onco-preflight-nltk"
+          "$HOME/onco-preflight-venv/bin/python" tests/replay_fda_pdf_page_provenance.py

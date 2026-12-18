@@ -56,6 +56,20 @@
     check(id("related-reports")?.textContent.includes("Analysis cutoff is not recorded"),"unrecorded cutoff explained");
     submit("CheckMate 274 OS");
     check(locs() && !id("related-reports"),"fallback clears after exact matches return");
+    // Paired representation check, not a surrogate for human performance.
+    id("reset").click();
+    const pairs = [];
+    for (const [question,panel] of [["EV-302 有肝转移 OS","3B"],["EV-302 无肝转移 OS","3D"]]) {
+      submit(question);
+      const cards = [...id("families").querySelectorAll("[data-location]")];
+      check(cards.length===1,"unique per query");
+      const paper = cards[0].querySelector("a.source-link").href;
+      const receipt=id("handoff-text").value;
+      check(receipt.includes("Figure "+panel),"panel discriminates");
+      pairs.push([paper,receipt]);
+    }
+    check(pairs[0][0]===pairs[1][0] && pairs[0][1]!==pairs[1][1],"same article distinct receipts");
+    d.documentElement.dataset.pairedReceipt="2-queries_1-article_2-panel-receipts";
     d.documentElement.dataset.guidedCi="passed";
   } catch(e) { d.documentElement.dataset.guidedCi="failed"; console.error(e); }
 })();

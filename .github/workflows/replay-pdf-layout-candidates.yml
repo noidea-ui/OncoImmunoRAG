@@ -1,7 +1,7 @@
-name: Synthetic PDF layout candidate replay
+name: Frozen public FDA B layout candidate replay
 on:
   push:
-    branches: ['dot/evidence-ingestion-table-layout-fallback']
+    branches: ['dot/evidence-ingestion-table-layout-real-replay']
 permissions:
   contents: read
 jobs:
@@ -34,3 +34,8 @@ jobs:
           "$HOME/onco-preflight-venv/bin/python" tests/replay_pdf_page_provenance.py
           "$HOME/onco-preflight-venv/bin/python" tests/preflight_nltk_pdf.py
           "$HOME/onco-preflight-venv/bin/python" tests/replay_pdf_layout_candidates.py
+      - name: Run frozen FDA B layout comparison
+        run: |
+          export PYTHONPATH=src
+          export NLTK_DATA="$HOME/onco-preflight-nltk"
+          "$HOME/onco-preflight-venv/bin/python" tests/replay_fda_pdf_layout_candidates.py

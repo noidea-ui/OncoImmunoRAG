@@ -1,5 +1,5 @@
 """Offline workbench adapter fixture; no web UI, persistence, uploads or network."""
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from endpoint_window_reviewed_spans import (Field, Receipt, axes, key,
                                              select, synthetic as prior)
@@ -82,8 +82,13 @@ class Queue:
         if not self._enabled or self._state!="navigation_only":
             return {"status":self._state}
         projected=[]
+        seen={}
         for loc in self._items:
-            trusted=self._manifest.get(location_key(loc))
+            loc_key=location_key(loc)
+            if loc_key in seen and seen[loc_key]!=loc:
+                return {"status":"conflict"}
+            seen[loc_key]=loc
+            trusted=self._manifest.get(loc_key)
             projected.append(trusted.receipt if trusted and loc==trusted.location else None)
         if not any(projected):
             return {"status":"no_independent_review"}
@@ -126,6 +131,8 @@ def test():
     wrong=trusted.reset(a.source,a.sha,exact)
     assert trusted.receive(wrong,[replace(a,start=1),b],parse_ok=True)
     assert trusted.reviewed()["status"]=="abstain" and trusted.exact_export(baseline) is baseline
+    assert trusted.receive(wrong,[a,replace(a,start=1),b],parse_ok=True)
+    assert trusted.reviewed()["status"]=="conflict" and trusted.exact_export(baseline) is baseline
     assert trusted.receive(wrong,[a],parse_ok=False)
     assert trusted.pending()==("parse_failed",()) and trusted.reviewed()["status"]=="parse_failed"
     changed=trusted.reset("synthetic-v2","d"*64,exact)

@@ -13,7 +13,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 HOST="pmc-oa-opendata.s3.amazonaws.com"
 BY="https://creativecommons.org/licenses/by/4.0/"
-FIXTURES=(("PMC13126119","41501995","10.1093/jncics/pkaf127"),
+FIXTURES=(("PMC10897541","38280376","10.1016/j.xcrm.2024.101393"),
           ("PMC6820606","31542806","10.1007/s00280-019-03954-8"))
 
 class NoRedirect(HTTPRedirectHandler):

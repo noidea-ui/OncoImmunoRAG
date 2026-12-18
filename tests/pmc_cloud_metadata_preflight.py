@@ -7,7 +7,7 @@ from hashlib import sha256
 import json
 import re
 import sys
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, parse_qs
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
@@ -74,25 +74,90 @@ def test():
     assert not evaluate(row,json.dumps(dict(raw,version=2)).encode())["identity_matches"]
     print("synthetic: identity, exact license uncertainty, asset boundaries, missing status passed")
 
+class InvalidMetadata(ValueError):
+    pass
+
+def distinct_fields(pairs):
+    out={}
+    for key,value in pairs:
+        if key in out:
+            raise InvalidMetadata("duplicate_key")
+        out[key]=value
+    return out
+
+def decode(row,mime,raw):
+    if not (mime in {"application/json","application/octet-stream"}
+            or re.fullmatch(r"application/[a-z0-9._-]+\+json",mime)):
+        raise InvalidMetadata("unexpected_content_type")
+    if len(raw)>65536:
+        raise InvalidMetadata("too_large")
+    try:
+        data=json.loads(raw.decode("utf-8"),object_pairs_hook=distinct_fields,
+                        parse_constant=lambda _: (_ for _ in ()).throw(InvalidMetadata("invalid_json")))
+    except (UnicodeError,json.JSONDecodeError,RecursionError) as err:
+        raise InvalidMetadata("invalid_json") from err
+    if not isinstance(data,dict) or not {"pmcid","version","pmid","doi"}.issubset(data):
+        raise InvalidMetadata("invalid_schema")
+    out=evaluate(row,raw)
+    if not out["identity_matches"]:
+        raise InvalidMetadata("wrong_identity")
+    return out
+
+def test_transport():
+    row=FIXTURES[0]
+    pmc,pmid,doi=row
+    data=dict(pmcid=pmc,pmid=pmid,doi=doi,version=1)
+    raw=json.dumps(data).encode()
+    for media in ("application/json","application/octet-stream","application/vnd.pmc+json"):
+        assert decode(row,media,raw)["identity_matches"]
+    scenarios=[
+      ("text/html",b"<html>","unexpected_content_type"),
+      ("application/octet-stream",b"<html>","invalid_json"),
+      ("application/json",b"{","invalid_json"),
+      ("application/json",b" " * 65537,"too_large"),
+      ("application/json",b"{}","invalid_schema"),
+      ("application/json",b'{"version":1,"version":2}',"duplicate_key"),
+      ("application/json",json.dumps(dict(data,version=2)).encode(),"wrong_identity"),
+      ("application/json",b'{"version":NaN}',"invalid_json"),
+    ]
+    for media,body,error in scenarios:
+        try:
+            decode(row,media,body)
+        except InvalidMetadata as exc:
+            assert str(exc)==error
+        else:
+            raise AssertionError(error)
+    print("synthetic transport: 3 accepted types, 8 fail-closed cases")
+
 def main():
     test()
+    test_transport()
     if sys.argv[1:]!=["--live"]:
         return
     opener=build_opener(NoRedirect())
     for row in FIXTURES:
+        info=dict(pmcid=row[0],requested_version=1)
         try:
-            request=Request(f"https://{HOST}/metadata/{row[0]}.1.json",headers={"Accept":"application/json"})
+            request=Request(f"https://{HOST}/metadata/{row[0]}.1.json",headers={
+                "Accept":"application/json, application/octet-stream"})
             with opener.open(request,timeout=12) as res:
-                if res.headers.get_content_type()!="application/json":
-                    raise ValueError("type")
+                mime=res.headers.get_content_type().lower()
+                info.update(http=res.status, mime=mime if re.fullmatch(
+                    r"[a-z0-9._+-]{1,70}/[a-z0-9._+-]{1,70}",mime) else "unrecognized")
                 raw=res.read(65537)
-            if len(raw)>65536:
-                raise ValueError("size")
-            out=evaluate(row,raw)
-        except (URLError,TimeoutError,ValueError) as err:
-            out=dict(pmcid=row[0],requested_version=1,result="unknown_metadata_unavailable",
-                     http=getattr(err,"code",None))
-        print(json.dumps(out,sort_keys=True))
+            info["bytes_read_capped"]=len(raw)
+            info.update(decode(row,mime,raw),result="valid_metadata")
+        except HTTPError as err:
+            info.update(http=err.code,result="http_error_no_redirect")
+        except TimeoutError:
+            info.update(result="timeout")
+        except URLError as err:
+            info.update(result="timeout" if isinstance(err.reason,TimeoutError) else "network_error")
+        except InvalidMetadata as err:
+            info.update(result=str(err))
+        except OSError:
+            info.update(result="read_error")
+        print(json.dumps(info,sort_keys=True))
 
 if __name__=="__main__":
     main()

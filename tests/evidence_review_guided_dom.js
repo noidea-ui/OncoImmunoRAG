@@ -124,7 +124,7 @@
   try {
     const publicMode=document.querySelector("input[value=public]");
     if(!publicMode.checked)publicMode.click();
-    const counts={article:[0,0,0,0], structured:[0,0,0,0]};
+    const counts={article:[0,0,0,0], articleCatalogueConsensus:[0,0,0,0], structured:[0,0,0,0]};
     const outputs=[];
     for(const [name,version,pop,term,gold,url] of tests){
       id("reset").click();
@@ -151,11 +151,18 @@
       const structured=[row.version,row.population,row.endpoint,row.source_location];
       check(hand.includes(gold[1]) && hand.includes(gold[3]),name+" visible handoff");
       const article=[versions.get(url),null,null,null];
-      for(const [arm,result] of Object.entries({article,structured}))
+      // Sensitivity (separate from frozen URL-only): intersect fields shared by
+      // all rows for the cited DOI in the receiver's identical catalogue.
+      const linked=window.EvidenceCatalog.public.filter(r=>"https://doi.org/"+r.doi===url);
+      const articleCatalogueConsensus=["version","population","endpoint","locator"].map(field=>{
+        const values=new Set(linked.map(r=>r[field]));
+        return linked.length && values.size===1 ? [...values][0] : null;
+      });
+      for(const [arm,result] of Object.entries({article,articleCatalogueConsensus,structured}))
         result.forEach((v,i)=>{ if(v===gold[i])counts[arm][i]++;else check(v==null,name+" wrong "+arm+" "+i); });
       outputs.push([name,article.every((v,i)=>v===gold[i]),structured.every((v,i)=>v===gold[i])]);
     }
-    check(JSON.stringify(counts)===JSON.stringify({article:[4,0,0,0],structured:[4,4,4,4]}),"frozen metrics");
+    check(JSON.stringify(counts)===JSON.stringify({article:[4,0,0,0],articleCatalogueConsensus:[4,0,4,0],structured:[4,4,4,4]}),"frozen metrics");
     document.documentElement.dataset.crossReportCi=JSON.stringify({counts,outputs});
   } catch(e) { document.documentElement.dataset.crossReportError=e.message; }
   finally { window.Blob=BlobClass; HTMLAnchorElement.prototype.click=real; }

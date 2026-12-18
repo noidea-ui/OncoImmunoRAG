@@ -117,14 +117,15 @@ class Queue:
         if not any(projected):
             return {"status":"no_independent_review"}
         registry={k:v.receipt for k,v in self._manifest.items()}
-        return select(self._request.wanted,projected,registry,enabled=True)
+        result=select(self._request.wanted,projected,registry,enabled=True)
+        wanted=dict(zip(NAMES,self._request.wanted))
+        if result["status"]=="exact" and any(wanted[name].state!="require" for name in ("report_role","claim_type","endpoint")):
+            return {"status":"navigation_only"}
+        return result
 
     def exact_export(self,legacy_payload):
         selection=self.reviewed()
         if not self._enabled or selection["status"]!="exact":
-            return legacy_payload
-        wanted=dict(zip(NAMES,self._request.wanted))
-        if any(wanted[name].state!="require" for name in ("report_role","claim_type","endpoint")):
             return legacy_payload
         # The only added scope comes from the immutable trusted manifest.
         return legacy_payload,selection["reviewed_receipt"]
@@ -132,42 +133,63 @@ class Queue:
 def test():
     prior()
     k=lambda v:Field("known",v)
+    r=lambda v:Field("require",v)
     a=Location("synthetic-v1","a"*64,"secA","b"*64,1,0,15)
     b=replace(a,span="c"*64,start=16,end=33)
-    ra=Receipt(*location_key(a),axes("unannotated",endpoint=k("pcr"),purpose=k("primary"),origin=k("surgery")))
-    rb=Receipt(*location_key(b),axes("unannotated",endpoint=k("pcr"),purpose=k("primary"),origin=Field("reviewed_unknown")))
+    ra=Receipt(*location_key(a),axes("unannotated",report_role=k("protocol"),claim_type=k("planned"),
+                                    endpoint=k("pcr"),purpose=k("primary"),origin=k("surgery")))
+    rb=Receipt(*location_key(b),axes("unannotated",report_role=k("protocol"),claim_type=k("planned"),
+                                    endpoint=k("pcr"),purpose=k("primary"),origin=Field("reviewed_unknown")))
     independent=(IndependentReview(a,ra),IndependentReview(b,rb))
-    exact=axes("any",endpoint=Field("require","pcr"),origin=Field("require","surgery"))
-    unknown=axes("any",endpoint=Field("require","pcr"),origin=Field("report_unknown"))
+    exact=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),origin=r("surgery"))
+    unknown=axes("any",report_role=r("protocol"),claim_type=r("planned"),endpoint=r("pcr"),origin=Field("report_unknown"))
     baseline=b"frozen legacy export"
-    q=Queue(enabled=True)
-    g=q.reset(a.source,a.sha,exact)
-    assert q.receive(g,[a,b],parse_ok=True)
+    good=ParserSnapshot(a.source,a.sha,"v1","parsed",(a,b))
+    source2=ParserSnapshot("synthetic-v2","d"*64,"v2","parsed",(a,b))
+    packets={"good":good,"wrong-version":replace(good,version="v2"),"new-source":source2,
+             "failure":replace(good,state="parse_failed",items=()),
+             "tamper":replace(good,items=(replace(a,start=1),b)),
+             "conflict":replace(good,items=(a,replace(a,start=1),b))}
+    def parser(token):
+        return packets.get(token) if isinstance(token,str) else None
+    q=Queue(enabled=True,trusted_parser=parser)
+    assert not q.receive(None,"good")
+    g=q.reset(a.source,a.sha,exact,version="v1")
+    assert q.receive(g,"good")
     assert q.pending()==("navigation_only",(a,b)) and q.reviewed()["status"]=="no_independent_review"
     assert q.exact_export(baseline) is baseline
-    trusted=Queue(independent_manifest=independent,enabled=True)
-    g=trusted.reset(a.source,a.sha,exact)
-    assert trusted.receive(g,[a,b],parse_ok=True)
+    trusted=Queue(independent_manifest=independent,enabled=True,trusted_parser=parser)
+    t=trusted.reset(a.source,a.sha,exact,version="v1")
+    assert trusted.receive(t,"good") and trusted.exact_export(baseline)==(baseline,ra)
+    for wrong in (True,1,1.0,False,None,g,object()):
+        assert not trusted.receive(wrong,"failure")
+    assert not trusted.receive(t,"wrong-version") and not trusted.receive(t,packets["failure"])
+    assert trusted.reset(a.source,a.sha,list(exact),version="v1") is None
     assert trusted.exact_export(baseline)==(baseline,ra)
-    n=trusted.reset(a.source,a.sha,unknown)
-    assert trusted.pending()==("idle",()) and not trusted.receive(g,[a],parse_ok=True)
-    assert trusted.receive(n,[a,b],parse_ok=True)
+    for missing in ("report_role","claim_type","endpoint"):
+        ask=tuple(Field("any") if field==missing else exact[i] for i,field in enumerate(NAMES))
+        loose=trusted.reset(a.source,a.sha,ask,version="v1")
+        assert trusted.receive(loose,"good") and trusted.reviewed()["status"]=="navigation_only"
+        assert trusted.exact_export(baseline) is baseline
+    n=trusted.reset(a.source,a.sha,unknown,version="v1")
+    assert trusted.pending()==("idle",()) and not trusted.receive(t,"good")
+    assert trusted.receive(n,"good")
     result=trusted.reviewed()
     assert result["status"]=="reviewed_unknown" and result["reviewed_receipt"]==rb
     assert trusted.exact_export(baseline) is baseline
-    wrong=trusted.reset(a.source,a.sha,exact)
-    assert trusted.receive(wrong,[replace(a,start=1),b],parse_ok=True)
+    newer=trusted.reset(a.source,a.sha,exact,version="v1")
+    assert trusted.receive(newer,"tamper")
     assert trusted.reviewed()["status"]=="abstain" and trusted.exact_export(baseline) is baseline
-    assert trusted.receive(wrong,[a,replace(a,start=1),b],parse_ok=True)
+    assert trusted.receive(newer,"conflict")
     assert trusted.reviewed()["status"]=="conflict" and trusted.exact_export(baseline) is baseline
-    assert trusted.receive(wrong,[a],parse_ok=False)
+    assert trusted.receive(newer,"failure")
     assert trusted.pending()==("parse_failed",()) and trusted.reviewed()["status"]=="parse_failed"
-    changed=trusted.reset("synthetic-v2","d"*64,exact)
-    assert trusted.receive(changed,[a,b],parse_ok=True) and trusted.pending()==("no_candidates",())
-    off=Queue(independent_manifest=independent)
-    assert not off.receive(off.reset(a.source,a.sha,exact),[a],parse_ok=True)
+    changed=trusted.reset(source2.source,source2.sha,exact,version="v2")
+    assert trusted.receive(changed,"new-source") and trusted.pending()==("no_candidates",())
+    off=Queue(independent_manifest=independent,trusted_parser=parser)
+    assert not off.receive(off.reset(a.source,a.sha,exact,version="v1"),"good")
     assert off.exact_export(baseline) is baseline
-    print("synthetic: two same-parent spans, standby vs trusted receipt, tamper/stale/source isolation, parse failure distinct, exact export preservation",flush=True)
+    print("synthetic: opaque instance-bound tokens, source/version/status trust, active-state preservation, explicit exact scope",flush=True)
 
 if __name__=="__main__":
     test()

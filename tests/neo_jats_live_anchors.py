@@ -12,7 +12,7 @@ CLASSES = {"methods":"methods","materials and methods":"methods","results":"resu
            "endpoints":"endpoints","outcomes":"endpoints","objectives":"objectives",
            "study objectives":"objectives","statistical analysis":"statistics",
            "statistical considerations":"statistics","sample size":"statistics",
-           "primary endpoint":"endpoints","secondary endpoints":"endpoints"}
+           "primary objective and endpoint":"endpoints","efficacy":"results","primary endpoint":"endpoints","secondary endpoints":"endpoints"}
 
 def selected(raw,digest):
     info=inventory(raw,digest)

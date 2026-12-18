@@ -27,11 +27,19 @@ def sentence_link(text):
     # The earlier grammar normalizes irradiation; maintain original qualifier
     # explicitly, including the supported postoperative spelling.
     simplified=raw if q!="postoperative" else re.sub(r"\bpostoperative\s+irradiation\b","irradiation",raw)
-    timing=interpret(simplified)
-    if not timing or timing.origin is None or timing.kind not in {"exact_point","upper_window","range"}:
+    point_prefix=simplified.startswith("at ")
+    timing=interpret(simplified[3:] if point_prefix else simplified)
+    if not timing or point_prefix and timing.kind!="exact_point":
+        return None
+    if timing.kind not in {"exact_point","upper_window","range","horizon_unknown_origin"}:
+        return None
+    if timing.origin is None and timing.kind!="horizon_unknown_origin":
         return None
     return {"purpose":m["purpose"],"endpoint":ENDPOINTS[m["endpoint"]],
-            "kind":timing.kind,"origin":timing.origin,"origin_qualifier":q}
+            "kind":timing.kind,"origin":timing.origin,"origin_qualifier":q,
+            "origin_status":"explicit" if timing.origin else "not_stated_in_syntax",
+            "unit":timing.unit,"lower":timing.lower,"upper":timing.upper,
+            "lower_inclusive":timing.lower_inclusive,"upper_inclusive":timing.upper_inclusive}
 
 def linker(raw,digest,*,enabled=False):
     if not enabled:
@@ -76,12 +84,15 @@ def main():
         ('The primary endpoint pCR will be assessed within one year after preoperative irradiation.',"preoperative","upper_window"),
         ('The secondary endpoint iDFS will be assessed 12 months from postoperative irradiation.',"postoperative","exact_point"),
         ('The primary endpoint pCR will be assessed one year after irradiation.',None,"exact_point"),
+        ('The primary endpoint pCR will be assessed at one year after irradiation.',None,"exact_point"),
+        ('The primary endpoint iDFS will be assessed five years of follow-up.',None,"horizon_unknown_origin"),
     ]
     for paragraph,qualifier,kind in positives:
         raw,digest=fixture('<p>'+paragraph+'</p>')
         assert linker(raw,digest)==[]
         result=linker(raw,digest,enabled=True)
         assert len(result)==1 and result[0]["origin_qualifier"]==qualifier and result[0]["kind"]==kind
+        assert result[0]["origin_status"]==("not_stated_in_syntax" if kind=="horizon_unknown_origin" else "explicit")
         assert result[0]["offset"]==[0,len(paragraph)] and len(result[0]["span_sha256"])==64
     negatives=[
         'The primary endpoint pCR; assessments will run within one year after irradiation.',
@@ -103,7 +114,7 @@ def main():
     for p in negatives:
         raw,digest=fixture('<p>'+p+'</p>')
         assert linker(raw,digest,enabled=True)==[],p
-    print("synthetic: actual JATS scan + opt-in full planned link, 3 qualifier positives and 15 near-miss rejections",flush=True)
+    print("synthetic: actual JATS scan + opt-in full planned link, 5 positives and 15 near-miss rejections",flush=True)
 
 if __name__=="__main__":
     main()

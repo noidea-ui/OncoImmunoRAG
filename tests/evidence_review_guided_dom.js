@@ -47,6 +47,7 @@
     check(!locs() && id("result-count").textContent.startsWith("0 report(s) · 0 catalog entry"),"exact results remain zero");
     check(related?.textContent.includes("相关论文，当前条件下未核实证据") &&
       related.textContent.includes("Endpoint has no verified match"),"separate bibliography and explicit reason");
+    check([...related.querySelectorAll("li")].every(li => li.textContent.includes("Endpoint") && li.textContent.includes("本目录")), "per-report catalog-limited explanation");
     check(related.querySelectorAll("li").length===2 &&
       [...related.querySelectorAll("a")].every(a=>a.protocol==="https:" && !a.hash && a.rel.includes("noreferrer")),
       "deduplicated and article-only");

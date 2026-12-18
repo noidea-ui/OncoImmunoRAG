@@ -7,13 +7,17 @@ from ingestion.pdf_parser import parse_pdfs
 from utils.config_loader import AppConfig
 
 
-def fixture(path):
+def fixture(path, *, long_text=False):
     lines = [
         ["Results", "VISIBLE-701", "Table 1. Synthetic OS record", "Heading", "ROW-ALPHA HR 0.50", "End record"],
         ["Results", "VISIBLE-702", "Table 1. Synthetic PFS continuation"],
         ["ROW-BETA HR 0.75", "PFS summary", "End record", "Figure 2. boundary", "VISIBLE-703"],
         ["Results", "VISIBLE-704", "Table 1. Synthetic PFS standalone", "Heading", "ROW-GAMMA HR 0.62", "End record"],
     ]
+    if long_text:
+        # Keep one Results paragraph far above the 1024-token chunk budget.
+        # A single PDF text line prevents incidental newlines from avoiding the tokenizer.
+        lines[2].append(" ".join(f"Synthetic observation number {i} is not evidence." for i in range(600)))
     objects = [
         "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 41 >>] >> >>",
         "<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>",

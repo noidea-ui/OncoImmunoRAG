@@ -178,6 +178,8 @@ def test():
     assert q.exact_export(baseline) is baseline
     trusted=Queue(independent_manifest=independent,enabled=True,trusted_parser=parser)
     t=trusted.reset(a.source,a.sha,exact,version="v1")
+    assert not trusted.receive(t,"wrong-version") and not trusted.receive(t,packets["failure"])
+    assert trusted.pending()==("idle",())
     assert trusted.receive(t,"good") and trusted.exact_export(baseline)==(baseline,ra)
     assert not trusted.receive(t,"good") and trusted.exact_export(baseline)==(baseline,ra)
     assert not trusted.receive(t,"failure") and trusted.exact_export(baseline)==(baseline,ra)
@@ -213,6 +215,7 @@ def test():
     assert not trusted.receive(newer,"good") and trusted.reviewed()["status"]=="parse_failed"
     def recursive_parser(_):
         assert reentrant.reset(a.source,a.sha,exact,version="v1") is None
+        assert not reentrant.receive(rt,"good")
         return good
     reentrant=Queue(enabled=True, trusted_parser=recursive_parser)
     rt=reentrant.reset(a.source,a.sha,exact,version="v1")
@@ -222,7 +225,7 @@ def test():
     off=Queue(independent_manifest=independent,trusted_parser=parser)
     assert not off.receive(off.reset(a.source,a.sha,exact,version="v1"),"good")
     assert off.exact_export(baseline) is baseline
-    print("synthetic: opaque instance-bound tokens, source/version/status trust, active-state preservation, explicit exact scope",flush=True)
+    print("synthetic: opaque instance-bound tokens, source/version/status trust, active-state preservation with one terminal result and reentrancy veto, explicit exact scope",flush=True)
 
 if __name__=="__main__":
     test()

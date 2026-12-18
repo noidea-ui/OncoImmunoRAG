@@ -1,6 +1,7 @@
 """Pinned locator audit only; no semantic gold or ranking."""
 import hashlib
 import json
+import re
 from urllib.request import build_opener, Request
 from urllib.error import URLError
 from pmc_neo_jats_snapshot import HOST, LIMIT, PINS, NoRedirect, parse, verify
@@ -29,7 +30,14 @@ def selected(raw,digest):
         kind=a["kind"]
         category=CLASSES.get(heading) if kind=="sec" else kind
         if category:
-            selected.append({"id":a["id"],"kind":kind,"class":category})
+            rec={"id":a["id"],"kind":kind,"class":category}
+            labels=[n for n in node if local(n.tag)=="label" and ns(n.tag)==namespace]
+            if kind in {"fig","table-wrap"} and len(labels)==1:
+                label=" ".join("".join(labels[0].itertext()).lower().split())
+                matched=re.fullmatch(r"(?:fig\.?|figure|table) ([1-9][0-9]?)\.?",label)
+                if matched:
+                    rec["basic_label_number"]=int(matched[1])
+            selected.append(rec)
     return {"registration_status":info["registration_status"],"nct":info["nct"],
             "structured_registration_count":info["structured_registration_count"],
             "unique_ids":len(info["anchors"]),"target_count":len(selected),"targets_capped":selected[:16]}

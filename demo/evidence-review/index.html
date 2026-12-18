@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="catalog.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="pending-page.js"></script>
 </head>
 <body>
   <a class="skip" href="#results">Skip to evidence results</a>
@@ -69,6 +70,16 @@
         <noscript><p>This prototype needs JavaScript to filter its bundled offline catalog.</p></noscript>
       </section>
     </div>
+    <section class="pane" aria-labelledby="pending-title">
+      <h2 id="pending-title">待核原页候选 / Pending source page</h2>
+      <p>Separate development example, not a match for the current search. This is a fixed offline replay; no live PDF processing.</p>
+      <label for="pending-snapshot">Source snapshot</label>
+      <select id="pending-snapshot"><option value="">Select a source</option><option id="pending-source-option" value="">FDA label 761467s007 (2026), frozen PDF</option></select>
+      <label for="pending-page">PDF physical page</label>
+      <select id="pending-page"><option value="">Select a page</option><option>104</option><option>105</option></select>
+      <button type="button" class="plain" id="pending-show">Show pending candidate</button>
+      <div id="pending-output" role="status" hidden></div>
+    </section>
   </main>
   <footer class="page footer">No accounts, patient records, or background network requests. Publisher links open the original source in a new tab.</footer>
 </body>

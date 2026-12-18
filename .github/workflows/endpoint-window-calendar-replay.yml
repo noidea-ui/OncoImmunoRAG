@@ -1,0 +1,15 @@
+name: Endpoint window calendar paired real inventory
+on:
+  push:
+    branches: ['dot/evidence-endpoint-window-calendar-replay']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 tests/endpoint_window_calendar_replay.py

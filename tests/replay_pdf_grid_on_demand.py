@@ -6,7 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from scripts.pdf_grid_on_demand import candidate
+from scripts.pdf_grid_on_demand import candidate, valid_box
 
 CAP = "BT /F1 12 Tf 72 700 Td (Table 1: synthetic) Tj ET"
 CAP2 = "BT /F1 12 Tf 72 683 Td (Table 2: synthetic) Tj ET"
@@ -57,8 +57,11 @@ def main():
     grid = rules(655)
     data, digest, hit = check([CAP, CAP + "\n" + grid], 2, "unverified_grid_candidate")
     assert hit == {"status": "unverified_grid_candidate", "sha256": digest,
-                   "physical_page": 2, "box": [72.0, 137.0, 272.0, 177.0],
+                   "physical_page": 2, "table_label": "Table 1", "box": [72.0, 137.0, 272.0, 177.0],
                    "rows": 2, "grid_cells": 4}, hit
+    assert not valid_box((0, 0, float("inf"), 1), (0, 0, 612, 792))
+    assert not valid_box((2, 0, 1, 1), (0, 0, 612, 792))
+    assert not valid_box((0, 0, 999, 1), (0, 0, 612, 792))
     for pages, which, expected in (
         ([CAP], 1, "no_candidate"), ([CAP, grid], 2, "no_candidate"),
         ([INLINE + "\n" + grid], 1, "no_candidate"),

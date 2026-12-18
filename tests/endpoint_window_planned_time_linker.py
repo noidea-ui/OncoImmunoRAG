@@ -13,7 +13,7 @@ ENDPOINTS={"pcr":"pcr","pathologic complete response":"pcr","pathological comple
            "idfs":"idfs","invasive disease-free survival":"idfs","invasive disease free survival":"idfs",
            "radiologic response":"radiologic_response"}
 
-def sentence_link(text):
+def sentence_link(text,*,definition_mode=False):
     if not isinstance(text,str) or len(text)>400:
         return None
     s=" ".join(text.lower().split())
@@ -28,7 +28,7 @@ def sentence_link(text):
     # The earlier grammar normalizes irradiation; maintain original qualifier
     # explicitly, including the supported postoperative spelling.
     simplified=raw if q!="postoperative" else re.sub(r"\bpostoperative\s+irradiation\b","irradiation",raw)
-    point_prefix=simplified.startswith("at ") and not simplified.startswith("at most ")
+    point_prefix=simplified.startswith("at ") and not (definition_mode and simplified.startswith("at most "))
     timing=interpret(simplified[3:] if point_prefix else simplified)
     if not timing or point_prefix and timing.kind!="exact_point":
         return None
@@ -62,7 +62,7 @@ def definition_link(text):
         return None
     # Reuse the already bounded temporal and qualifier grammar; no inference
     # of report role, participant analysis set, or clinical observation.
-    typed=sentence_link("The "+m["purpose"]+" endpoint "+m["endpoint"]+" will be assessed "+m["time"]+".")
+    typed=sentence_link("The "+m["purpose"]+" endpoint "+m["endpoint"]+" will be assessed "+m["time"]+".",definition_mode=True)
     if not typed or typed["kind"] not in {"exact_point","upper_window","range"}:
         return None
     return {**typed,"category":"planned_definition"}

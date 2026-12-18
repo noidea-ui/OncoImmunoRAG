@@ -17,6 +17,10 @@ def main():
        "1-2 years after surgery.", "Between 1 and 2 years after surgery.",
        "One year after surgery and 12 months from irradiation.", "Not 1 year after surgery.",
        "We assess at one year and after surgery.", "365 days from surgery.",
+       "1.5 years after surgery.", "one and a half years after surgery.",
+       "within one year after irradiation.", "less than one year after surgery.",
+       "at least one year after surgery.", "≥1 year after surgery.",
+       "±1 year after surgery.", "1,000 years after surgery.",
     ):
         assert relation(bad) is None,bad
     quote='<xref ref-type="bibr">[1]</xref>'
@@ -36,7 +40,16 @@ def main():
     separated,_=scan(raw,digest,with_calendar=True)
     assert len(separated)==2 and separated[0]["axes"]["origin"]=="irradiation" and "outcome" not in separated[0]["axes"]
     assert separated[1]["axes"]["outcome"]=="pcr" and "origin" not in separated[1]["axes"]
-    print("synthetic: explicit calendar pair, 13 relation rejects, semicolon separation, citation barriers incl lost negation, legacy OFF unchanged",flush=True)
+    raw,digest=fixture('<p>pCR at 1.5 years after surgery.</p><p>pCR within one year after irradiation.</p>'
+       '<p>Participants will have surgery one year after irradiation; pCR will be assessed.</p>'
+       '<p>pCR one year after surgery.<xref ref-type="bibr">not reported</xref></p>'
+       '<p>pCR one year after surgery.<xref ref-type="bibr"/></p>')
+    uncertain,dropped=scan(raw,digest,with_calendar=True)
+    assert dropped==2 and len(uncertain)==4
+    assert all("duration" not in row["axes"] for row in uncertain[:2])
+    assert uncertain[2]["axes"].get("origin")=="irradiation" and "outcome" not in uncertain[2]["axes"]
+    assert uncertain[3]["axes"].get("outcome")=="pcr" and "origin" not in uncertain[3]["axes"]
+    print("synthetic: explicit calendar pair, 21 relation rejects, semicolon separation, citation barriers incl lost negation, legacy OFF unchanged",flush=True)
 
 if __name__=="__main__":
     main()

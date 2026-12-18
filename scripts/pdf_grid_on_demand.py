@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+from math import isfinite
 from pathlib import Path
 import re
 
@@ -13,6 +14,13 @@ MAX_BYTES = 25 * 1024 * 1024
 # genre, physical line reading and -3..115pt geometry; unlike its nearest
 # match, this path requires an unambiguous relation.
 CAPTION = re.compile(r"^\s*Table\s+(\d{1,4}[A-Za-z]?)\s*:\s*\S", re.I)
+
+
+def valid_box(box, page_box):
+    x0, y0, x1, y1 = box
+    lo_x, lo_y, hi_x, hi_y = page_box
+    return (all(map(isfinite, (*box, *page_box)))
+            and lo_x <= x0 < x1 <= hi_x and lo_y <= y0 < y1 <= hi_y)
 
 
 def candidate(data, expected_sha, physical_page):
@@ -33,7 +41,7 @@ def candidate(data, expected_sha, physical_page):
             # Require actual cells in at least two rows and two columns;
             # do not extract or return data values.
             counts = [sum(cell is not None for cell in row.cells) for row in grid.rows]
-            if sum(n >= 2 for n in counts) >= 2:
+            if sum(n >= 2 for n in counts) >= 2 and valid_box(grid.bbox, page.bbox):
                 grids.append((grid.bbox, counts))
         pairs = [(cap_id, grid_id) for cap_id, cap in enumerate(caps)
                  for grid_id, (box, _) in enumerate(grids)
@@ -41,10 +49,11 @@ def candidate(data, expected_sha, physical_page):
                  and min(box[2], cap["x1"]) > max(box[0], cap["x0"])]
         if len(pairs) != 1:
             return {"status": "ambiguous" if pairs else "no_candidate"}
-        _, grid_id = pairs[0]
+        cap_id, grid_id = pairs[0]
+        label = "Table " + CAPTION.match(caps[cap_id]["text"])[1].upper()
         box, counts = grids[grid_id]
         return {"status": "unverified_grid_candidate", "sha256": expected_sha,
-                "physical_page": physical_page, "box": [round(x, 2) for x in box],
+                "physical_page": physical_page, "table_label": label, "box": [round(x, 2) for x in box],
                 "rows": len(counts), "grid_cells": sum(counts)}
 
 

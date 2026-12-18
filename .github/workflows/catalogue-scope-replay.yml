@@ -1,0 +1,14 @@
+name: Paired public catalogue selector replay
+on:
+  push:
+    branches: ['dot/evidence-explicit-scope-real-replay']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: PYTHONPATH=src python3 tests/catalogue_scope_replay.py

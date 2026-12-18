@@ -1,7 +1,7 @@
 name: Exact vs related evidence review offline checks
 on:
   push:
-    branches: ['dot/evidence-review-pending-page']
+    branches: ['dot/evidence-review-cross-report-handoff']
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: 'af06471fb26bdcc3633a17935e34e99c1f9aba81'
+      PARENT: '64933733cb15f65c0d6c1e79ea2b0cec57ec72cd'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -21,8 +21,6 @@ jobs:
           git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
-          M	demo/evidence-review/index.html
-          A	demo/evidence-review/pending-page.js
           M	tests/evidence_review_guided_dom.js
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
@@ -61,3 +59,9 @@ jobs:
 
           grep -Fq 'data-pending-page-ci="passed"' "$work/dom.html"
           echo "PENDING_PAGE_BROWSER_PASS: separate candidate; exact count, handoff and JSON bytes invariant; stale state cleared."
+
+          if ! grep -Fq 'data-cross-report-ci=' "$work/dom.html"; then
+            grep -o 'data-cross-report-error="[^"]*"' "$work/dom.html" || true
+            exit 1
+          fi
+          grep -o 'data-cross-report-ci="[^"]*"' "$work/dom.html"

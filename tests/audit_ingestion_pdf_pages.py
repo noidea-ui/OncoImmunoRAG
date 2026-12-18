@@ -9,10 +9,10 @@ from utils.config_loader import AppConfig
 
 def fixture(path):
     lines = [
-        ["Results", "VISIBLE-701", "Table 1. Synthetic OS record", "Heading", "ROW-ALPHA", "HR 0.50"],
+        ["Results", "VISIBLE-701", "Table 1. Synthetic OS record", "Heading", "ROW-ALPHA HR 0.50", "End record"],
         ["Results", "VISIBLE-702", "Table 1. Synthetic PFS continuation"],
-        ["ROW-BETA", "PFS summary", "HR 0.75", "Figure 2. boundary", "VISIBLE-703"],
-        ["Results", "VISIBLE-704", "Table 1. Synthetic PFS standalone", "Heading", "ROW-GAMMA", "HR 0.62"],
+        ["ROW-BETA HR 0.75", "PFS summary", "End record", "Figure 2. boundary", "VISIBLE-703"],
+        ["Results", "VISIBLE-704", "Table 1. Synthetic PFS standalone", "Heading", "ROW-GAMMA HR 0.62", "End record"],
     ]
     objects = [
         "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 41 >>] >> >>",
@@ -56,9 +56,10 @@ def main():
     tables = [d for d in chunks if d.metadata.get("section_type") == "table_summary"]
     print(f"reader_count={len(docs)} reader_page_labels={page_labels(docs)}")
     print(f"prose_count={len(prose)} prose_page_labels={page_labels(prose)}")
-    for marker in ("ROW-ALPHA", "VISIBLE-702", "ROW-BETA"):
+    assert page_labels(docs) == ["41", "42", "43", "44"]
+    for marker, expected in (("ROW-ALPHA", "41"), ("VISIBLE-702", "42"), ("ROW-BETA", "43"), ("ROW-GAMMA", "44")):
         tagged = [d for d in prose if marker in d.text]
-        assert tagged
+        assert tagged and set(page_labels(tagged)) == {expected}
         print(f"prose_marker={marker} labels={page_labels(tagged)}")
     for t in tables:
         print(f"table={t.metadata.get('table_label')} title={t.metadata.get('table_title')} "
@@ -66,9 +67,10 @@ def main():
               f"meta_keys={sorted(t.metadata)}")
     assert any("ROW-ALPHA" in t.text and t.metadata.get("table_label") == "Table 1" for t in tables)
     assert any("ROW-GAMMA" in t.text and t.metadata.get("table_label") == "Table 1" for t in tables)
-    assert sum(t.metadata.get("table_label") == "Table 1" for t in tables) >= 2
+    assert sum(t.metadata.get("table_label") == "Table 1" for t in tables) == 2
     continuation = [t for t in tables if "Synthetic PFS continuation" in t.text]
     bleed = any("ROW-BETA" in t.text for t in continuation)
+    assert not continuation and not any("ROW-BETA" in t.text for t in tables)
     print(f"table_repeat_count={len(tables)} cross_page_caption_row_link={bleed} "
           f"continuation_summaries={len(continuation)}")
     assert all("page_label" not in t.metadata for t in tables), "Review table provenance behavior change"

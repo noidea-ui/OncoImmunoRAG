@@ -17,13 +17,16 @@ ANCHORS = {"sec","fig","table-wrap"}
 def ids(node):
     return set(filter(None,(node.get("id"),node.get(XML_ID))))
 
-def own_nodes(root):
+def ns(tag):
+    return tag.partition('}')[0][1:] if tag.startswith('{') else ''
+
+def own_nodes(root, namespace):
     for child in root:
         kind = local(child.tag)
-        if kind in STOP:
+        if kind in STOP or ns(child.tag) != namespace:
             continue
         yield child
-        yield from own_nodes(child)
+        yield from own_nodes(child, namespace)
 
 def registration(node):
     kind=local(node.tag)
@@ -52,13 +55,14 @@ def inventory(raw, source_sha):
     root=parse(raw)
     if local(root.tag)!="article":
         raise ValueError("not_an_article")
+    namespace=ns(root.tag)
     counts=Counter(x for node in root.iter() for x in ids(node))
-    registration_roots=[node for node in root if local(node.tag) in {"front","body"}]
-    trials=sorted({trial for subtree in registration_roots for node in own_nodes(subtree)
+    registration_roots=[node for node in root if ns(node.tag)==namespace and local(node.tag) in {"front","body"}]
+    trials=sorted({trial for subtree in registration_roots for node in own_nodes(subtree, namespace)
                    if (trial:=registration(node))})
-    bodies=[node for node in root if local(node.tag)=="body"]
+    bodies=[node for node in root if ns(node.tag)==namespace and local(node.tag)=="body"]
     anchors=[]
-    for node in own_nodes(bodies[0]) if len(bodies)==1 else ():
+    for node in own_nodes(bodies[0], namespace) if len(bodies)==1 else ():
         kind=local(node.tag)
         ident=ids(node)
         if kind not in ANCHORS or len(ident)!=1:
@@ -93,6 +97,9 @@ def test():
         assert str(exc)=="unverified_snapshot"
     else:
         raise AssertionError("incorrect digest")
+    mixed=pre+'<body><sec xmlns="urn:fake" id="foreign"><fig xmlns="urn:jats" id="nested"/>'+other+'</sec><fig xmlns="urn:fake" id="collision"/><fig id="collision"/><sec id="keep"/>'+reg+'</body></article>'
+    m=tested(mixed)
+    assert [a["id"] for a in m["anchors"]]==["keep"] and m["nct"]=="NCT03875573"
     print("synthetic: namespaces, unique and colliding IDs, structured registrations, wrong origin/hash rejected")
 
 def main():

@@ -28,7 +28,7 @@ def valid_fields(raw, request=False):
     states=REQUEST_STATES if request else ACTUAL_STATES
     valued="require" if request else "known"
     for name,value in zip(NAMES,raw):
-        if not isinstance(value,Field) or value.state not in states:
+        if not isinstance(value,Field) or not isinstance(value.state,str) or value.state not in states:
             return False
         has_value=value.value is not None
         if has_value!=(value.state==valued):
@@ -136,6 +136,7 @@ def synthetic():
     assert select(axes("any",claim_type=q("observed")),[alt],{key(alt):alt},enabled=True)["status"]=="abstain"
     assert select(axes("any",origin=Field("require")),[a],trusted,enabled=True)["status"]=="invalid_request"
     assert select(axes("any",origin=Field("report_unknown","surgery")),[a],trusted,enabled=True)["status"]=="invalid_request"
+    assert select(axes("any",origin=Field(["report_unknown"])),[a],trusted,enabled=True)["status"]=="invalid_request"
     assert select(Scope(),[],{}) is None
     print("synthetic: two reviewed spans in one parent, explicit unknown, dedup without refill, typed scope and provenance conflict guards",flush=True)
 

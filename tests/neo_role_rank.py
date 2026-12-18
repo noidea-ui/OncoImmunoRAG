@@ -69,6 +69,10 @@ def panel_units(node,namespace,sha,doc,key,role):
         fields=scopes(clause)
         if any(len(values)!=1 for values in fields):
             continue
+        if fields[1]=={"rcb"} and not re.search(r"\b(?:RCB|residual cancer burden)\s*(?:class(?:es)?\s*)?0\s*(?:[/–—-]|\bor\b)\s*1\b",clause,re.I):
+            continue
+        if re.search(r"\b(?:not reported|not measured|missing|expected|assumed|planned|hypothetical)\b",clause,re.I):
+            continue
         if fields[0] == {"per_protocol"} or fields[2] != {"surgery"}:
             continue
         units.append(dict(doc=doc,id=key,panel=letter,snapshot_sha=sha,text=clause,terms=Counter(tokens(clause)),

@@ -1,0 +1,15 @@
+name: Neo-CheckRay JATS snapshot
+on:
+  push:
+    branches: ['dot/evidence-fulltext-neo-checkray-jats']
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 tests/pmc_neo_jats_snapshot.py

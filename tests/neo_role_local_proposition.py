@@ -11,9 +11,9 @@ DECLARATION = re.compile(r"^(?:the )?primary (?:end\s?point|outcome) (?:is|was|w
 DEFINITION = re.compile(
     r"^(?:the )?primary (?:end\s?point|outcome) (?:is|was|will be) "
     r"(?:the (?:proportion|percentage|rate) of (?:participants|patients) "
-    r"(?:with|achieving) )?(?:residual cancer burden \(rcb\)|residual cancer burden|rcb)"
+    r"(?:with|achieving) |the rate of )?(?:residual cancer burden \(rcb\)|residual cancer burden|rcb)"
     r"\s*(?:class(?:es)?\s*)?0\s*(?:/|–|-|or)\s*1\s*"
-    r"(?:(?:measured|assessed|evaluated)\s+)?(?:at (?:the time of )?surgery|at surgical resection)$",
+    r"(?:(?:measured|assessed|evaluated)\s+)?(?:at (?:(?:the )?time of )?surgery|at surgical resection)$",
     re.I,
 )
 INLINE={"p","bold","italic","sup","sub","named-content","underline"}
@@ -86,8 +86,12 @@ def main():
         assert apply(ranked,req,"planned",check_role,intent="definition",enabled=True,verified=bound,snapshots={0:"0"*64}) is None
         for intent in ("observed","sample-size","unknown"):
             assert apply(ranked,req,"planned",check_role,intent=intent,enabled=True,verified=bound,snapshots={0:digest})==old
+    variant,variant_digest=fixture("<p>The primary endpoint is the rate of RCB 0 or 1 at time of surgery.</p>")
+    assert set(propositions(variant,variant_digest))=={"s"}
     for bad,tail in (
         ('<p>The primary endpoint is pCR at surgery.</p>',''),
+        ('<p>The primary endpoint is the rate of RCB 0 at time of surgery.</p>',''),
+        ('<p>The primary endpoint is the rate of RCB 0 or 1 at time of surgery or later.</p>',''),
         ('<p>The primary endpoint is RCB 0 at surgery.</p>',''),
         ('<p>The primary endpoint is RCB 0 or 1. Patients are assessed at surgery.</p>',''),
         ('<p>For sample size we assumed RCB 0 or 1 at surgery.</p>',''),
@@ -101,7 +105,7 @@ def main():
     ):
         candidate,hashval=fixture(bad,tail)
         assert propositions(candidate,hashval)=={}
-    print("synthetic: definition-only proposition repairs mixed section in both arms; legacy unchanged; 11 safe rejects",flush=True)
+    print("synthetic: definition-only proposition repairs mixed section in both arms; legacy unchanged; 13 safe rejects",flush=True)
 
 if __name__=="__main__":
     main()

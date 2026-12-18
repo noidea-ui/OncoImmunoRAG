@@ -9,6 +9,8 @@ from xml.etree import ElementTree
 from endpoint_window_jats_inventory import HOST,LIMIT,NoRedirect,PINS,parse,verify,synthetic as prior
 from jats_verified_anchors import ids, inventory, local, ns, own_nodes
 
+from endpoint_window_calendar import pieces, relation
+
 SHAS=("21c8286cd97764616440b35b2ebaaef566009eea88c512653d1baf0d2afd2488",
       "07f1ef338a37c820a4db60022c3f07dcd21365f20e8addc3d98a0cb0b3c19eb7")
 INLINE={"p","bold","italic","sup","sub","named-content","underline"}
@@ -54,7 +56,7 @@ def signals(clause):
         labels["duration"]="explicit"
     return ({},True) if mixed else (labels,False)
 
-def scan(raw,digest):
+def scan(raw,digest,*,with_calendar=False):
     root=parse(raw); namespace=ns(root.tag)
     structural=inventory(raw,digest)
     eligible={x["id"] for x in structural["anchors"] if x["kind"]=="sec"}
@@ -68,21 +70,37 @@ def scan(raw,digest):
         key=next(iter(keys))
         paragraphs=[p for p in sec if local(p.tag)=="p" and ns(p.tag)==namespace]
         for ordinal,p in enumerate(paragraphs,1):
-            if any(ns(n.tag)!=namespace or local(n.tag) not in INLINE for n in p.iter()):
+            runs=pieces(p,namespace,with_calendar)
+            if runs is None:
                 dropped+=1
                 continue
-            text="".join(p.itertext())
-            a=0
-            for b,c in [(m.start(),m.end()) for m in BREAK.finditer(text)]+[(len(text),len(text))]:
-                start=a
-                a=c
-                normal=" ".join(text[start:b].split())
-                if not normal:
-                    continue
-                labels,unsafe=signals(normal)
-                out.append({"parent":key,"ordinal":ordinal,"offset":[start,b],
-                            "span_sha256":hashlib.sha256(normal.encode()).hexdigest(),
-                            "source_sha256":digest,"axes":labels,"unsafe":unsafe})
+            for index,(offset,text) in enumerate(runs):
+                a=0
+                bounds=[(m.start(),m.end()) for m in BREAK.finditer(text)]+[(len(text),len(text))]
+                for clause_index,(b,c) in enumerate(bounds):
+                    start=a
+                    a=c
+                    # A split inside an otherwise unfinished sentence never
+                    # authorizes either adjacent fragment.
+                    if index and clause_index==0 and not runs[index-1][1].rstrip().endswith((".","!","?")):
+                        continue
+                    if index+1<len(runs) and clause_index==len(bounds)-1 and not text.rstrip().endswith((".","!","?")):
+                        continue
+                    normal=" ".join(text[start:b].split())
+                    if not normal:
+                        continue
+                    labels,unsafe=signals(normal)
+                    if with_calendar:
+                        # The stricter path never carries independent lexical
+                        # duration/origin hits into its composed relation.
+                        labels.pop("duration",None)
+                        labels.pop("origin",None)
+                        composed=relation(normal) if not unsafe else None
+                        if composed:
+                            labels.update(composed)
+                    out.append({"parent":key,"ordinal":ordinal,"offset":[offset+start,offset+b],
+                                "span_sha256":hashlib.sha256(normal.encode()).hexdigest(),
+                                "source_sha256":digest,"axes":labels,"unsafe":unsafe})
     return out,dropped
 
 def synthetic():

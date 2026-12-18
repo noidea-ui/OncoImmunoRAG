@@ -1,7 +1,7 @@
 name: Exact vs related evidence review offline checks
 on:
   push:
-    branches: ['dot/evidence-review-receipt-discrimination']
+    branches: ['dot/evidence-review-pending-page']
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      PARENT: 'ee8830a50f747544325e26ccc566510fcb020f99'
+      PARENT: 'af06471fb26bdcc3633a17935e34e99c1f9aba81'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -21,6 +21,8 @@ jobs:
           git merge-base --is-ancestor "$PARENT" HEAD
           diff -u <(cat <<'EOF'
           M	.github/workflows/evidence-review.yml
+          M	demo/evidence-review/index.html
+          A	demo/evidence-review/pending-page.js
           M	tests/evidence_review_guided_dom.js
           EOF
           ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
@@ -38,8 +40,8 @@ jobs:
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           work="$(mktemp -d "$RUNNER_TEMP/oe-guided.XXXXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
-          cp demo/evidence-review/{app.js,catalog.js,styles.css} "$work/"
-          sed '/<script defer src="app.js"><\/script>/a\  <script defer src="ci.js"></script>' demo/evidence-review/index.html > "$work/index.html"
+          cp demo/evidence-review/{app.js,catalog.js,styles.css,pending-page.js} "$work/"
+          sed '/<script defer src="pending-page.js"><\/script>/a\  <script defer src="ci.js"></script>' demo/evidence-review/index.html > "$work/index.html"
           cp tests/evidence_review_guided_dom.js "$work/ci.js"
           host="$(readlink /proc/self/ns/net)"
           sudo -n timeout --kill-after=5s 45s unshare --net \
@@ -56,3 +58,6 @@ jobs:
 
           grep -Fq 'data-paired-receipt="2-queries_1-article_2-panel-receipts"' "$work/dom.html"
           echo "PAIRED_RECEIPTS: 2 queries; 1 unique paper link; 2 distinct correctly labeled panel receipts. No human performance measured."
+
+          grep -Fq 'data-pending-page-ci="passed"' "$work/dom.html"
+          echo "PENDING_PAGE_BROWSER_PASS: separate candidate; exact count, handoff and JSON bytes invariant; stale state cleared."

@@ -1,7 +1,7 @@
-name: Frozen public FDA page provenance replay
+name: Frozen public FDA B page provenance replay
 on:
   push:
-    branches: ['dot/evidence-ingestion-fda-replay']
+    branches: ['dot/evidence-ingestion-fda-b-replay']
 permissions:
   contents: read
 jobs:

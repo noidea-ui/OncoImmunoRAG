@@ -3,7 +3,8 @@ from hashlib import sha256
 import re
 from jats_verified_anchors import ids, inventory, local, ns, own_nodes, parse
 from endpoint_window_local_units import scan
-from endpoint_window_typed_temporal import interpret, main as temporal_tests
+from endpoint_window_typed_temporal import interpret, main as temporal_tests, number, unit
+from endpoint_window_calendar import NUM, CAL
 
 endpoint=r"(?:pcr|patholog(?:ic|ical) complete response|idfs|invasive disease[ -]free survival|radiologic response)"
 FULL=re.compile(rf"the (?P<purpose>primary|secondary) endpoint,? (?P<endpoint>{endpoint}),? will be assessed (?P<time>[^;:!?]+)",re.I)
@@ -41,7 +42,32 @@ def sentence_link(text):
             "unit":timing.unit,"lower":timing.lower,"upper":timing.upper,
             "lower_inclusive":timing.lower_inclusive,"upper_inclusive":timing.upper_inclusive}
 
-def linker(raw,digest,*,enabled=False):
+DEFINITION=re.compile(rf"the (?P<purpose>primary|secondary) endpoint is the (?:proportion|rate) of (?:participants|patients) (?:with|achieving) (?P<endpoint>{endpoint}) (?P<time>[^;:!?]+)",re.I)
+ENDPOINT_HORIZON=re.compile(rf"the (?P<purpose>primary|secondary) endpoint is (?P<n>{NUM})-(?P<unit>{CAL}) (?P<endpoint>{endpoint})",re.I)
+
+def definition_link(text):
+    if not isinstance(text,str) or len(text)>400:
+        return None
+    s=" ".join(text.lower().split())
+    if not s.endswith("."):
+        return None
+    if horizon:=ENDPOINT_HORIZON.fullmatch(s[:-1]):
+        return {"purpose":horizon["purpose"],"endpoint":ENDPOINTS[horizon["endpoint"]],
+                "kind":"endpoint_horizon","origin":None,"origin_qualifier":None,
+                "origin_status":"not_stated_in_syntax","unit":unit(horizon["unit"]),
+                "lower":None,"upper":number(horizon["n"]),"lower_inclusive":None,"upper_inclusive":None,
+                "category":"planned_definition"}
+    m=DEFINITION.fullmatch(s[:-1])
+    if not m:
+        return None
+    # Reuse the already bounded temporal and qualifier grammar; no inference
+    # of report role, participant analysis set, or clinical observation.
+    typed=sentence_link("The "+m["purpose"]+" endpoint "+m["endpoint"]+" will be assessed "+m["time"]+".")
+    if not typed or typed["kind"] not in {"exact_point","upper_window","range"}:
+        return None
+    return {**typed,"category":"planned_definition"}
+
+def linker(raw,digest,*,enabled=False,with_definitions=False):
     if not enabled:
         return []
     checked=inventory(raw,digest)
@@ -69,6 +95,8 @@ def linker(raw,digest,*,enabled=False):
             if record["offset"]!=[0,len(text)]:
                 continue
             link=sentence_link(text)
+            if not link and with_definitions:
+                link=definition_link(text)
             if link:
                 out.append({"source_sha256":digest,"parent":key,"ordinal":i,"offset":record["offset"],
                             "span_sha256":record["span_sha256"],"status":"provisional_syntax",**link})

@@ -1,0 +1,117 @@
+"""Lexical development replay: no key or case-ID feature in ranking."""
+from collections import Counter
+import math
+import re
+from jats_verified_anchors import ids, inventory, local, ns, own_nodes, STOP
+from pmc_neo_jats_snapshot import parse
+
+K = 3
+# Fixed bilingual query vocabulary. Apply equally to raw documents and queries.
+ALIASES = (
+    (r"病理完全缓解|pathologic(?:al)? complete response", "pcr"),
+    (r"残余癌负荷|residual cancer burden", "rcb"),
+    (r"意向治疗|intention.to.treat|intent.to.treat", "itt"),
+    (r"手术时|at (?:the time of )?surgery|at (?:the time of )?surgical resection", "surgery"),
+    (r"术前且未手术|before surgery|prior to surgery", "presurgery"),
+    (r"pd.l1\s*阴性|pd.l1[\s−-]*negative", "pdlneg"),
+    (r"pd.l1\s*阳性|pd.l1[\s−-]*positive", "pdlpos"),
+    (r"样本量|sample size", "sample_size"),
+    (r"主要终点|primary objective and endpoint|primary end\s?point", "primary_endpoint"),
+)
+
+def tokens(text):
+    text=text.casefold()
+    for pattern,value in ALIASES:
+        text=re.sub(pattern, " "+value+" ",text)
+    return re.findall(r"[a-z0-9_]+",text)
+
+def scopes(text):
+    tags=set(tokens(text))
+    pop=tags & {"itt","pdlneg","pdlpos"}
+    if re.search(r"per[ -]protocol",text,re.I):
+        pop.add("per_protocol")
+    out=tags & {"pcr","rcb"}
+    window=tags & {"surgery","presurgery"}
+    return pop,out,window
+
+def text_of(node):
+    return " ".join(node.itertext()).strip()
+
+def units(raw,sha,doc):
+    root=parse(raw); namespace=ns(root.tag)
+    bodies=[n for n in root if local(n.tag)=="body" and ns(n.tag)==namespace]
+    if len(bodies)!=1:
+        return []
+    valid={a["id"]:a["kind"] for a in inventory(raw,sha)["anchors"]}
+    out=[]
+    classes={}
+    def walk(parent,inherited):
+        for node in parent:
+            kind=local(node.tag)
+            if ns(node.tag)!=namespace or kind in STOP:
+                continue
+            klass=inherited
+            titles=[n for n in node if local(n.tag)=="title" and ns(n.tag)==namespace]
+            title=text_of(titles[0]).casefold() if len(titles)==1 else ""
+            if kind=="sec":
+                if title in {"results","efficacy"}: klass="observed"
+                elif title in {"methods","materials and methods","primary objective and endpoint",
+                               "study objectives","sample size","statistical analysis","objectives"}:
+                    klass="planned"
+                elif title in {"discussion","background","introduction","conclusions"}: klass="unknown"
+            keys=[key for key in ids(node) if valid.get(key)==kind]
+            if len(keys)==1:
+                key=keys[0]
+                blocks=[n for n in node if ns(n.tag)==namespace and local(n.tag) in
+                        ({"title","p"} if kind=="sec" else {"label","caption","table"})]
+                text=" ".join(text_of(block) for block in blocks)
+                if text:
+                    # No panel inference; a whole figure mixing scopes cannot establish a panel.
+                    part="sample_size" if title=="sample size" else "primary_endpoint" if title=="primary objective and endpoint" else None
+                    out.append(dict(doc=doc,id=key,text=text,terms=Counter(tokens(text)),
+                                    fields=scopes(text),role=klass,part=part))
+            walk(node,klass)
+    walk(bodies[0],"unknown")
+    return out
+
+def rank(pool,query):
+    q=set(tokens(query)); n=len(pool)
+    if not q or not n:return []
+    lengths=[sum(d["terms"].values()) for d in pool]
+    avg=max(sum(lengths)/n,1)
+    df={t:sum(t in d["terms"] for d in pool) for t in q}
+    scored=[]
+    for d, length in zip(pool,lengths):
+        weight=0.
+        for term in sorted(q):
+            freq=d["terms"][term]
+            if freq:
+                weight+=math.log(1+(n-df[term]+.5)/(df[term]+.5))*freq*2.2/(freq+1.2*(.25+.75*length/avg))
+        if weight>0:
+            scored.append((weight,d))
+    return sorted(scored,key=lambda x:(-x[0],x[1]["doc"],x[1]["id"]))[:K]
+
+def choose(ranked,requirements,role,check_role):
+    eligible=[]
+    for score,unit in ranked:
+        if any(want and unit["fields"][i]!=set(want) for i,want in enumerate(requirements)):
+            continue
+        if check_role and unit["role"]!=role:
+            continue
+        eligible.append((score,unit))
+    if not eligible or len(eligible)>1 and abs(eligible[0][0]-eligible[1][0])<1e-12:
+        return None
+    return (eligible[0][1]["doc"],eligible[0][1]["id"],eligible[0][1]["role"])
+
+def test():
+    fixtures=[dict(doc="p",id="z",terms=Counter(tokens("ITT RCB at surgery")), fields=scopes("ITT RCB at surgery"), role="planned"),
+              dict(doc="r",id="x",terms=Counter(tokens("ITT RCB at surgery ITT")), fields=scopes("ITT RCB at surgery"),role="observed")]
+    ranked=rank(fixtures,"意向治疗 RCB 手术时")
+    req=(("itt",),("rcb",),("surgery",))
+    assert len(ranked)==2 and choose(ranked,req,"observed",False)==choose(ranked,req,"observed",True)
+    prior=rank(fixtures[:1],"ITT RCB")
+    assert choose(prior,req,"observed",False) and choose(prior,req,"observed",True) is None
+    assert choose(prior,(("itt",),("pcr",),("surgery",)),"observed",False) is None
+    dup=[(1,fixtures[0]),(1,fixtures[1])]
+    assert choose(dup,req,"observed",False) is None
+    print("synthetic: paired ranking, shared scope, role-only difference, tie abstention",flush=True)

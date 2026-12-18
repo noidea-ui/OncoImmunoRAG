@@ -1,0 +1,14 @@
+name: Fictional matched evidence oracle
+on:
+  push:
+    branches: ['dot/evidence-oracle-matched']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -I evaluation/matched_oracle.py

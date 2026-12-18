@@ -1,0 +1,14 @@
+name: Existing selector explicit report scope
+on:
+  push:
+    branches: ['dot/evidence-explicit-scope-rerank']
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: PYTHONPATH=src python3 tests/scoped_selector_offline.py

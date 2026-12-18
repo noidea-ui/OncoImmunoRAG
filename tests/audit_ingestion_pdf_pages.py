@@ -12,10 +12,11 @@ def fixture(path):
         ["Results", "VISIBLE-701", "Table 1. Synthetic OS record", "Heading", "ROW-ALPHA", "HR 0.50"],
         ["Results", "VISIBLE-702", "Table 1. Synthetic PFS continuation"],
         ["ROW-BETA", "PFS summary", "HR 0.75", "Figure 2. boundary", "VISIBLE-703"],
+        ["Results", "VISIBLE-704", "Table 1. Synthetic PFS standalone", "Heading", "ROW-GAMMA", "HR 0.62"],
     ]
     objects = [
         "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 41 >>] >> >>",
-        "<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>",
+        "<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>",
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     for i, page in enumerate(lines):
@@ -43,7 +44,7 @@ def main():
         path = Path(tmp) / "audit.pdf"
         fixture(path)
         pdf = PdfReader(path)
-        assert pdf.page_labels == ["41", "42", "43"]
+        assert pdf.page_labels == ["41", "42", "43", "44"]
         for physical, page in enumerate(pdf.pages, 1):
             assert f"VISIBLE-70{physical}" in page.extract_text()
             print(f"fixture physical={physical} PDF-label={pdf.page_labels[physical-1]} printed=70{physical}")
@@ -64,6 +65,8 @@ def main():
               f"labels={page_labels([t])} alpha={'ROW-ALPHA' in t.text} beta={'ROW-BETA' in t.text} "
               f"meta_keys={sorted(t.metadata)}")
     assert any("ROW-ALPHA" in t.text and t.metadata.get("table_label") == "Table 1" for t in tables)
+    assert any("ROW-GAMMA" in t.text and t.metadata.get("table_label") == "Table 1" for t in tables)
+    assert sum(t.metadata.get("table_label") == "Table 1" for t in tables) >= 2
     continuation = [t for t in tables if "Synthetic PFS continuation" in t.text]
     bleed = any("ROW-BETA" in t.text for t in continuation)
     print(f"table_repeat_count={len(tables)} cross_page_caption_row_link={bleed} "

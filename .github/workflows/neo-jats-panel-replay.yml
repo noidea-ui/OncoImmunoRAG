@@ -1,0 +1,15 @@
+name: Neo-CheckRay paired panel replay
+on:
+  push:
+    branches: ['dot/evidence-neo-checkray-panel-replay']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 tests/neo_role_panel_replay.py

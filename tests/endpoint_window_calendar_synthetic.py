@@ -13,7 +13,7 @@ def main():
     for bad in (
        "Outcome before surgery at one year.", "12th month after surgery.",
        "Follow-up had 12 visits after surgery.", "We assess at surgery after one year of follow-up.",
-       "No later than one year after surgery.", "One year after surgery or if withdrawn.",
+       "No later than one year after surgery.", "One year after surgery or if withdrawn.", "pCR is either at one year after irradiation or at surgery.",
        "1-2 years after surgery.", "Between 1 and 2 years after surgery.",
        "One year after surgery and 12 months from irradiation.", "Not 1 year after surgery.",
        "We assess at one year and after surgery.", "365 days from surgery.",
@@ -32,7 +32,11 @@ def main():
     assert "origin" not in on[0]["axes"] and "duration" not in on[0]["axes"]
     assert [row["axes"].get("origin") for row in on[1:]]==["irradiation","randomization"]
     assert on[1]["offset"][1]<on[2]["offset"][0] and on[1]["span_sha256"]!=on[2]["span_sha256"]
-    print("synthetic: explicit calendar pair, 12 relation rejects, citation barriers incl lost negation, legacy OFF unchanged",flush=True)
+    raw,digest=fixture("<p>At one year after irradiation, the primary endpoint is quality of life; pCR will be assessed at surgery.</p>")
+    separated,_=scan(raw,digest,with_calendar=True)
+    assert len(separated)==2 and separated[0]["axes"]["origin"]=="irradiation" and "outcome" not in separated[0]["axes"]
+    assert separated[1]["axes"]["outcome"]=="pcr" and "origin" not in separated[1]["axes"]
+    print("synthetic: explicit calendar pair, 13 relation rejects, semicolon separation, citation barriers incl lost negation, legacy OFF unchanged",flush=True)
 
 if __name__=="__main__":
     main()

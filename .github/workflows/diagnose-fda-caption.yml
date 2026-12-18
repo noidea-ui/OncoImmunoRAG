@@ -1,0 +1,40 @@
+name: Diagnose frozen FDA B caption gates
+on:
+  push:
+    branches: ['dot/evidence-ingestion-fda-caption-diagnostic']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install runtime and pinned NLTK data into private runner directories
+        run: |
+          umask 077
+          python -m venv "$HOME/onco-preflight-venv"
+          "$HOME/onco-preflight-venv/bin/python" -m pip install llama-index-core==0.14.23 llama-index-readers-file==0.6.0 pypdf==6.14.2 PyYAML==6.0.3
+          base=https://raw.githubusercontent.com/nltk/nltk_data/550b6625bcef1f2abff2ff770a5a0d272c9c6b2a/packages
+          install -d -m 700 "$HOME/onco-preflight-nltk/"{corpora,tokenizers}
+          curl -fsS --max-time 30 "$base/corpora/stopwords.zip" -o "$HOME/onco-preflight-nltk/corpora/stopwords.zip"
+          curl -fsS --max-time 30 "$base/tokenizers/punkt_tab.zip" -o "$HOME/onco-preflight-nltk/tokenizers/punkt_tab.zip"
+          unzip -q "$HOME/onco-preflight-nltk/corpora/stopwords.zip" -d "$HOME/onco-preflight-nltk/corpora"
+          unzip -q "$HOME/onco-preflight-nltk/tokenizers/punkt_tab.zip" -d "$HOME/onco-preflight-nltk/tokenizers"
+          chmod -R go-w "$HOME/onco-preflight-nltk"
+      - name: Run synthetic regression and real tokenizer path
+        run: |
+          export PYTHONPATH=src
+          export NLTK_DATA="$HOME/onco-preflight-nltk"
+          "$HOME/onco-preflight-venv/bin/python" tests/replay_pdf_page_provenance.py
+          "$HOME/onco-preflight-venv/bin/python" tests/preflight_nltk_pdf.py
+      - name: Diagnose one verified frozen FDA B PDF
+        run: |
+          export PYTHONPATH=src
+          export NLTK_DATA="$HOME/onco-preflight-nltk"
+          "$HOME/onco-preflight-venv/bin/python" tests/diagnose_fda_caption.py

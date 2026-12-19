@@ -1,5 +1,5 @@
 {
-  "input_freeze": "4f4863d43ed4900bb5bf4e4bac7051a1cff33d66",
+  "input_freeze": "b57f9b0c0034c32684fd248e9af270a8c43d86b3",
   "evaluation_notes": "Read only after rank, one optional proposal, and final-grid inspections. Unit targets are independently authored synthetic topic locations; 'blocked' controls validate no neighbor addition, not a medical abstention or completeness of an arbitrary source.",
   "labels": {
     "unique_consistent_neighbor": {
@@ -74,6 +74,16 @@
       "policy": "one_consistent_neighbor",
       "base_hit": true,
       "candidate_hit": false
+    },
+    "target_wrong_report": {
+      "proposal_page": null,
+      "policy": "no_consistent_neighbor"
+    },
+    "caption_without_grid_does_not_refill": {
+      "proposal_page": 4,
+      "policy": "one_consistent_neighbor",
+      "proposal_grid": "no_candidate",
+      "must_drop_tail": true
     }
   }
 }

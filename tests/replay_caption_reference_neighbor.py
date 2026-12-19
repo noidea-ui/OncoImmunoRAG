@@ -48,11 +48,13 @@ def fixture(rows):
 
 def plural_refs(text):
     # Multiple conflicting groups in one same-scope seed are also returned separately.
-    return [
-        frozenset(label.upper() for label in re.findall(ID,match["labels"],re.ASCII))
-        for line in text.splitlines()
-        for match in GROUP.finditer(line)
-    ]
+    groups=[]
+    for line in text.splitlines():
+        for match in GROUP.finditer(line):
+            IDs=[label.upper() for label in re.findall(ID,match["labels"],re.ASCII)]
+            if 2 <= len(IDs) <= 3 and len(set(IDs))==len(IDs):
+                groups.append(frozenset(IDs))
+    return groups
 
 
 def lexical_seed(ranker,question,authorized):
@@ -119,7 +121,7 @@ def inspect(data,digest,pages,meta,scope):
     if (len(pages)>K or len(set(pages))!=len(pages)
             or any(type(p) is not int or p<1 or p>len(meta) or meta[p-1][:2]!=scope[:2] for p in pages)):
         raise ValueError("Invalid inspection shortlist")
-    invoked=[] 
+    invoked=[]
     found={}
     for p in pages:
         invoked.append(p)
@@ -184,7 +186,7 @@ def evaluate(predictions,references):
         basic["on_grid_calls"]+=len(row["on_inspected"])
         basic["treatment_scoped_seed_pages_scanned"]+=arm["seed_scans"]
         basic["treatment_caption_index_pages"]+=arm["caption_index_pages"]
-        print("PROVISIONAL_SYNTHETIC_LINKEAGE "+json.dumps({"case":fixture_id,**row},sort_keys=True))
+        print("PROVISIONAL_SYNTHETIC_LINEAGE "+json.dumps({"case":fixture_id,**row},sort_keys=True))
     print("SYNTHETIC_REFERENCE_NEIGHBOR_COUNTS "+json.dumps({"work_and_outcomes":dict(basic),"policies":dict(policy),"maximum_pages_per_arm":K},sort_keys=True))
 
 

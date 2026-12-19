@@ -71,8 +71,8 @@
       " · "+label+" · Local evidence unverified.";
     preview.hidden=false;confirm.disabled=false;
   });
-  confirm.addEventListener("click",()=>{
-    const continueKeyboardPath=d.activeElement===confirm&&confirm.matches(":focus-visible");
+  confirm.addEventListener("click",event=>{
+    const continueKeyboardPath=event.isTrusted&&event.detail===0&&d.activeElement===confirm&&confirm.matches(":focus-visible");
     const label=displayedSelection();
     if(!pending||pending.active!==active||pending.section!==choice.value||pending.label!==label||!label){
       clear();

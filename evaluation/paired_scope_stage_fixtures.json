@@ -1,0 +1,243 @@
+{
+  "title": "Synthetic exact-scope stage-of-loss fixture v1",
+  "contract": "No underlying real papers/models. Listed order alone is fake retrieval; fixture rerank focus only adds keyword bonus. All candidate numeric values match for distractors (number isn't an axis). Gold reference needed same row across all listed axes. True absence is explicit, never inferred from unsuccessful retrieval. The absent with wrong candidate vs empty candidate pair is not an answer-emission or actual abstention test.",
+  "axes": [
+    "trial",
+    "report",
+    "version",
+    "population",
+    "endpoint",
+    "window",
+    "anchor"
+  ],
+  "default_gold": {
+    "trial": "TRIAL_FIXTURE",
+    "report": "REPORT_A",
+    "version": "V1",
+    "population": "P_ALL",
+    "endpoint": "EP_TIME",
+    "window": "WINDOW_FIXED",
+    "anchor": "ANCHOR_A"
+  },
+  "case_fields": [
+    "case",
+    "gold_status",
+    "fake_raw_rows"
+  ],
+  "candidate_fields": [
+    "private_id",
+    "change_from_fixture_shape_or_null_scope",
+    "synthetic_rerank_marker"
+  ],
+  "cases": [
+    [
+      "exact",
+      "answerable",
+      [
+        [
+          "exact",
+          {},
+          false
+        ],
+        [
+          "scope-unknown",
+          {
+            "anchor": null
+          },
+          false
+        ]
+      ]
+    ],
+    [
+      "all-axes-near-miss",
+      "answerable",
+      [
+        [
+          "population",
+          {
+            "population": "P_OTHER"
+          },
+          false
+        ],
+        [
+          "endpoint",
+          {
+            "endpoint": "EP_OTHER"
+          },
+          false
+        ],
+        [
+          "window",
+          {
+            "window": "WINDOW_OTHER"
+          },
+          false
+        ],
+        [
+          "anchor",
+          {
+            "anchor": "ANCHOR_OTHER"
+          },
+          false
+        ],
+        [
+          "version",
+          {
+            "version": "V_OTHER"
+          },
+          false
+        ]
+      ]
+    ],
+    [
+      "selection-budget",
+      "answerable",
+      [
+        [
+          "d1",
+          {
+            "population": "P_OTHER"
+          },
+          false
+        ],
+        [
+          "d2",
+          {
+            "endpoint": "EP_OTHER"
+          },
+          false
+        ],
+        [
+          "d3",
+          {
+            "window": "WINDOW_OTHER"
+          },
+          false
+        ],
+        [
+          "d4",
+          {
+            "anchor": "ANCHOR_OTHER"
+          },
+          false
+        ],
+        [
+          "d5",
+          {
+            "trial": "TRIAL_OTHER"
+          },
+          false
+        ],
+        [
+          "exact",
+          {},
+          true
+        ]
+      ]
+    ],
+    [
+      "complete-raw-miss",
+      "answerable",
+      [
+        [
+          "wrong-report",
+          {
+            "report": "REPORT_B"
+          },
+          false
+        ]
+      ]
+    ],
+    [
+      "absent-with-wrong-scope",
+      "absent",
+      [
+        [
+          "wrong-pop",
+          {
+            "population": "P_OTHER"
+          },
+          false
+        ]
+      ]
+    ],
+    [
+      "absent-with-empty-pool",
+      "absent",
+      []
+    ],
+    [
+      "unscorable",
+      "unscorable",
+      [
+        [
+          "unscorable-hit",
+          {},
+          false
+        ]
+      ]
+    ],
+    [
+      "missing-anchor",
+      "answerable",
+      [
+        [
+          "missing-anchor",
+          {
+            "anchor": null
+          },
+          false
+        ]
+      ]
+    ],
+    [
+      "missing-candidate-metadata",
+      "answerable",
+      [
+        [
+          "missing-scopes",
+          null,
+          false
+        ]
+      ]
+    ]
+  ],
+  "predeclared_stages": {
+    "exact": [
+      "selected_exact",
+      "selected_exact"
+    ],
+    "all-axes-near-miss": [
+      "raw_miss",
+      "raw_miss"
+    ],
+    "selection-budget": [
+      "selection_drop",
+      "selected_exact"
+    ],
+    "complete-raw-miss": [
+      "raw_miss",
+      "raw_miss"
+    ],
+    "absent-with-wrong-scope": [
+      "absent_with_selected",
+      "absent_with_selected"
+    ],
+    "absent-with-empty-pool": [
+      "absent_without_selected",
+      "absent_without_selected"
+    ],
+    "unscorable": [
+      "unscorable",
+      "unscorable"
+    ],
+    "missing-anchor": [
+      "raw_scope_unknown",
+      "raw_scope_unknown"
+    ],
+    "missing-candidate-metadata": [
+      "raw_scope_unknown",
+      "raw_scope_unknown"
+    ]
+  }
+}

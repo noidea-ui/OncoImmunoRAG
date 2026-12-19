@@ -1,0 +1,36 @@
+name: Offline fixture arm isolation
+on:
+  push:
+    branches: ['dot/evidence-bge-fixture-arm-isolation']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      PIN: 'fcd5ef177ec72eb9265a01bfc455129082395912'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run existing and paired synthetic fixture regression in isolated namespace
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$PIN" HEAD
+          git diff --exit-code "$PIN" HEAD -- scripts src pyproject.toml poetry.lock
+          old="$(mktemp "$RUNNER_TEMP/fixture-original.XXXXXXXX")"
+          trap 'rm -f -- "$old"' EXIT
+          git show "$PIN:experiments/bge_runtime_contract.py" > "$old"
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python3)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 SMOKE_HOST_NET_NS="$host" BGE_FIXTURE_ORIGINAL_WRAPPER="$old" \
+            bash -euc '
+              test "$(readlink /proc/self/ns/net)" != "$1"
+              test "$(id -u)" != 0
+              "$2" -m tests.paired_pool_receipt_offline
+              "$2" -m tests.paired_scope_stage_offline
+              "$2" -m tests.replay_bge_runtime_contract
+            ' bash "$host" "$python_bin"

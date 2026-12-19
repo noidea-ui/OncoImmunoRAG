@@ -1,0 +1,12 @@
+{
+  "base": "fcd5ef177ec72eb9265a01bfc455129082395912",
+  "policy":"Fixture-only copy and private witness for standard fake nodes; no sandbox or actual runtime access. Legitimate output _rerank_score only annotations may differ. Never substantially modify actual runner/selector, receipt schema, document/model APIs, or output source data.",
+  "safe_invented_nodes":"Three bounded synthetic navigation nodes; identical IDs for mutation comparisons, plain nested scope/ancestor, optional synthetic owned text resource, bound text method, and finite source score.",
+  "cases":[
+    "Actual old _evaluate_query via fake storage including actual _rank_candidates/selector; compare clean and purposeful transient first-rerank write to nested scope, ancestors, text-resource object and source score. While mutated, assert tracked original detached; undo deliberate experimental write before old rank+select, assert fresh ON input unchanged, then exact both ordinary metrics and in-memory minimized receipts equal. One retrieval per pair; no contents printed.",
+    "Prior runtime wrapper as pinned file with same fake pool: first callback permanently mutates nested scope, ancestors, text resource and finite source score without changing original IDs/collection marker. It delegates to real ranker. Prior wrapper falsely accepts and ON sees altered input.",
+    "New synthetic wrapper same permanent mutation: fail closed before ON and adapter-owned raw unchanged. No metrics or raw values on failure.",
+    "New normal wrapper: each callback independently gets an equal detached snapshot; real _rerank_score remains permitted on returned working copies; valid retrieval/ranking counts and output unchanged.",
+    "New directly injected callback returns a same-ID forged existing row with one differing dimension (nested scope, ancestor, owned text/resource, or finite source score) without changing input; reject even though stable ID unchanged. Any strong count failure no raw details."
+  ]
+}

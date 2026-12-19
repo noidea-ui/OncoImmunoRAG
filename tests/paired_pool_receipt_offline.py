@@ -153,6 +153,31 @@ class PairedPoolTest(unittest.TestCase):
                 self.assertEqual(receipt.read_text(),"existing output")
                 self.assertEqual(open_index.call_count,1)
 
+    def test_opt_in_cli_writes_separate_minimized_offline_file(self):
+        real_payload = ev._receipt_payload
+        # The real CLI requests the configured route label; the simulated index
+        # is injected here, so mark the test artifact as a fixture instead.
+        def serialize_fixture(traces, *, configured_index):
+            self.assertTrue(configured_index)
+            return real_payload(traces, configured_index=False)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ix = FakeIndex([self.a,self.b,self.c])
+            with patch.object(ev,"_PROJECT_ROOT",root),patch.object(ev,"_QUERIES",(self.query,)),patch.object(ev,"_open_index",return_value=ix),patch.object(ev,"_receipt_payload",side_effect=serialize_fixture),contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ev.main(["--paired-pool-receipt"]),0)
+            target = root/"holdout"/"search_ab"
+            text = (target/"_paired_pool_receipt.json").read_text(encoding="utf-8")
+            self.assertIn(self.query.text, (target/"_summary.json").read_text(encoding="utf-8"))
+            parsed = json.loads(text)
+            self.assertEqual(set(parsed),{"schema","execution","declared","queries"})
+            self.assertEqual(parsed["execution"],"offline-fixture")
+            self.assertEqual(set(parsed["queries"][0]),{"ordinal","raw","off","on"})
+            self.assertNotIn("hidden",text)
+            self.assertNotIn(self.query.text,text)
+            self.assertNotIn(str(root),text)
+            self.assertEqual(ix.calls,[self.query.text])
+
 
 if __name__ == "__main__":
     unittest.main()

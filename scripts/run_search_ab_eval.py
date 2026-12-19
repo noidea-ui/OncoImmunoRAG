@@ -27,7 +27,9 @@ Metrics (per arm, per query):
 from __future__ import annotations
 
 import json
+import math
 import sys
+from numbers import Real
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -160,8 +162,12 @@ def _open_index():
     return VectorStoreIndex.from_vector_store(vector_store=vector_store, embed_model=embed_model)
 
 
+def _candidate_budget(top_k: int) -> int:
+    return min(max(top_k * 5, 25), 80)
+
+
 def _retrieve_candidates(index, query_text: str, top_k: int = _TOP_K):
-    over_fetch = min(max(top_k * 5, 25), 80)
+    over_fetch = _candidate_budget(top_k)
     retriever = index.as_retriever(
         similarity_top_k=over_fetch,
         vector_store_query_mode="mmr",
@@ -282,14 +288,108 @@ def _print_query_detail(metrics_list: list[ArmMetrics]) -> None:
         print(_fmt_top5(m))
 
 
+
+def _candidate_ids(hits: list) -> list[str]:
+    """Identity is used in memory only, never persisted or included in errors."""
+    ids = []
+    for hit in hits:
+        key = getattr(getattr(hit, "node", None), "node_id", None)
+        if not isinstance(key, str) or not key or key.strip() != key:
+            raise ValueError("Paired-pool receipt requires nonempty stable node IDs")
+        ids.append(key)
+    if len(set(ids)) != len(ids):
+        raise ValueError("Paired-pool receipt cannot label duplicate node IDs")
+    return ids
+
+
+def _finite_score(hit) -> float | None:
+    score = getattr(hit, "score", None)
+    if isinstance(score, bool) or not isinstance(score, Real):
+        return None
+    try:
+        num = float(score)
+    except (ValueError, OverflowError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _pool_rows(raw: list) -> tuple[dict[str, int], list[dict]]:
+    if len(raw) > _candidate_budget(_TOP_K):
+        raise ValueError("Paired-pool receipt found more candidates than requested")
+    ids = _candidate_ids(raw)
+    aliases = {key: n for n, key in enumerate(ids, 1)}
+    rows = [
+        {"alias": n, "rank": n, "score": _finite_score(hit)}
+        for n, hit in enumerate(raw, 1)
+    ]
+    return aliases, rows
+
+
+def _arm_rows(aliases: dict[str, int], ordered: list, selected: list) -> dict:
+    rank_ids, selected_ids = _candidate_ids(ordered), _candidate_ids(selected)
+    if set(rank_ids) != set(aliases) or len(selected_ids) > _TOP_K:
+        raise ValueError("Paired-pool receipt arm exceeded its candidate or selection budget")
+    if any(key not in aliases for key in selected_ids):
+        raise ValueError("Paired-pool receipt selection was not present in the input pool")
+    return {
+        label: [
+            {"alias": aliases[key], "rank": n}
+            for n, key in enumerate(keys, 1)
+        ]
+        for label, keys in (("ordered", rank_ids), ("selected", selected_ids))
+    }
+
+
+def _evaluate_query(index, query: Query, *, capture_pool: bool = False):
+    """Run the same one-retrieve/isolated-copy experiment with or without a receipt."""
+    raw = _retrieve_candidates(index, query.text)
+    if capture_pool:
+        aliases, rows = _pool_rows(raw)
+    rer_a, top_a = _rank_candidates(raw, rerank_enabled=False)
+    m_a = _compute_metrics(query, top_a, rerank_enabled=False)
+    rer_b, top_b = _rank_candidates(raw, rerank_enabled=True)
+    m_b = _compute_metrics(query, top_b, rerank_enabled=True)
+
+    trace = None
+    if capture_pool:
+        if _candidate_ids(raw) != list(aliases) or _candidate_ids(rer_a) != list(aliases):
+            raise ValueError("Paired-pool receipt found modification of raw or OFF order")
+        trace = {
+            "raw": rows,
+            "off": _arm_rows(aliases, rer_a, top_a),
+            "on": _arm_rows(aliases, rer_b, top_b),
+        }
+    return m_a, m_b, trace
+
+
+def _receipt_payload(traces: list[dict], *, configured_index: bool) -> dict:
+    # No run/query identifiers, source metadata or free-form configuration fields.
+    return {
+        "schema": "paired-pool-receipt-v1",
+        "execution": "configured-index-entrypoint" if configured_index else "offline-fixture",
+        "declared": {
+            "mode": "mmr",
+            "candidate_limit": _candidate_budget(_TOP_K),
+            "selection_limit": _TOP_K,
+            "mmr_threshold": _MMR_THRESHOLD,
+        },
+        "queries": [{"ordinal": n, **trace} for n, trace in enumerate(traces, 1)],
+    }
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    capture_pool = "--paired-pool-receipt" in args
     out_dir = _PROJECT_ROOT / "holdout" / "search_ab"
     out_dir.mkdir(parents=True, exist_ok=True)
+    receipt_path = out_dir / "_paired_pool_receipt.json"
+    if capture_pool and (receipt_path.exists() or receipt_path.is_symlink()):
+        raise FileExistsError("Move the prior paired-pool receipt before starting another run")
     generated_at = datetime.now(timezone.utc).isoformat()
 
     print("=" * 110)
@@ -298,27 +398,17 @@ def main(argv: list[str] | None = None) -> int:
 
     arm_a: list[ArmMetrics] = []
     arm_b: list[ArmMetrics] = []
-    raw_pools: dict[str, list] = {}
-    reranked_pools: dict[str, dict[str, list]] = {}
-    top_k_per_arm: dict[str, dict[str, list]] = {}
+    traces: list[dict] = []
 
     index = _open_index()
     for q in _QUERIES:
         print(f"\n>>> Query: {q.name}")
         print(f"    {q.text}")
-        # Group A — rerank OFF
-        raw = _retrieve_candidates(index, q.text)
-        rer_a, top_a = _rank_candidates(raw, rerank_enabled=False)
-        m_a = _compute_metrics(q, top_a, rerank_enabled=False)
-        # Group B — rerank ON
-        rer_b, top_b = _rank_candidates(raw, rerank_enabled=True)
-        m_b = _compute_metrics(q, top_b, rerank_enabled=True)
-
+        m_a, m_b, trace = _evaluate_query(index, q, capture_pool=capture_pool)
         arm_a.append(m_a)
         arm_b.append(m_b)
-        raw_pools[q.name] = raw
-        reranked_pools[q.name] = {"off": list(rer_a), "on": list(rer_b)}
-        top_k_per_arm[q.name] = {"off": list(top_a), "on": list(top_b)}
+        if trace is not None:
+            traces.append(trace)
 
         _print_query_detail([m_a, m_b])
 
@@ -368,6 +458,11 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(payload, ensure_ascii=False, indent=2, default=str),
         encoding="utf-8",
     )
+    if capture_pool:
+        receipt = json.dumps(_receipt_payload(traces, configured_index=True), allow_nan=False, indent=2)
+        with receipt_path.open("x", encoding="utf-8") as file:
+            file.write(receipt + "\n")
+        print("Paired-pool receipt written separately from the legacy summary.")
     print(f"\n结果输出 → {out_dir}/_summary.json")
     return 0
 

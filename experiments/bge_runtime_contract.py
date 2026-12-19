@@ -198,7 +198,12 @@ def fixture_payloads(hits, *, omit_annotation=False):
                 ordinary=annotation is None or type(annotation) in {int,float} and isfinite(annotation)
             except OverflowError:
                 ordinary=False
-            ready.need(ordinary,"PAIR_MUTATED_CANDIDATE_POOL")
+            # The pinned selector runs with canonical_file=None. Its two
+            # output-only annotations must retain those exact disabled values.
+            ordinary=ordinary and labels.pop("_canonical_routed",False) is False
+            canonical_target=labels.pop("_canonical_target","")
+            ready.need(ordinary and type(canonical_target) is str and canonical_target=="",
+                       "PAIR_MUTATED_CANDIDATE_POOL")
         content=node.get_content()
         ready.need(isinstance(content,str),"INVALID_CANDIDATE_POOL")
         by_id[node.node_id]=(hit.score,labels,content,deepcopy(getattr(node,"text_resource",None)))

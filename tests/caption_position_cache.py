@@ -61,8 +61,8 @@ class CaptionCache:
             raise ValueError("Invalid cache capacity")
         if type(position_limit) is not int or not 1 <= position_limit <= 512:
             raise ValueError("Invalid cache position limit")
-        self.capacity = capacity
-        self.position_limit = position_limit
+        self._capacity = capacity
+        self._position_limit = position_limit
         self._entries = OrderedDict()
 
     def get(self,key):
@@ -74,7 +74,7 @@ class CaptionCache:
     def remember(self,key,index):
         if not index.complete or index.scope != key.scope:
             return False
-        if sum(map(len,index.label_positions.values())) > self.position_limit:
+        if sum(map(len,index.label_positions.values())) > self._position_limit:
             return False
         rows = []
         for label,positions in index.label_positions.items():
@@ -86,7 +86,7 @@ class CaptionCache:
             rows.append((label,tuple((p,n) for p,n in positions)))
         self._entries[key] = CaptionPositions(True,tuple(rows))
         self._entries.move_to_end(key)
-        while len(self._entries) > self.capacity:
+        while len(self._entries) > self._capacity:
             self._entries.popitem(last=False)
         return True
 
@@ -99,7 +99,7 @@ def verified_key(data,pin,requested_scope,profile):
     if (type(requested_scope) is not tuple or bound != requested_scope
             or any(not isinstance(part,str) or SCOPE_PART.fullmatch(part) is None for part in bound)):
         raise ValueError("Unbound report or version")
-    if (profile not in PROFILES or type(pin.expected_pages) is not int or pin.expected_pages < 1
+    if (not isinstance(profile,str) or profile not in PROFILES or type(pin.expected_pages) is not int or pin.expected_pages < 1
             or not isinstance(pin.expected_digest,str) or DIGEST.fullmatch(pin.expected_digest) is None
             or type(data) is not bytes or len(data)>MAX_BYTES or not data.startswith(b"%PDF-")):
         raise ValueError("Unsupported profile or snapshot pin")

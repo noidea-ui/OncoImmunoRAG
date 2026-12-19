@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
+from copy import deepcopy
 from dataclasses import dataclass
 from importlib.metadata import version as installed_version
 from math import isfinite, prod
@@ -185,6 +186,20 @@ def pool_member_ids(hits, snapshot):
     return ids
 
 
+def fixture_payloads(hits, *, omit_annotation=False):
+    """Private equality witness for the known simple fixture node shapes only."""
+    by_id={}
+    for hit in hits:
+        node=hit.node
+        labels=deepcopy(node.metadata)
+        if omit_annotation:
+            labels.pop("_rerank_score",None)
+        content=node.get_content()
+        ready.need(isinstance(content,str),"INVALID_CANDIDATE_POOL")
+        by_id[node.node_id]=(hit.score,labels,content,deepcopy(getattr(node,"text_resource",None)))
+    return by_id
+
+
 def run_synthetic_contract(*, manifest, pin, roots, original, known_host_namespace,
                            version_probe, existing_adapter, rerank_pair, queries, expected_count):
     """Test harness only. There is deliberately no built-in runtime adapter or fallback."""
@@ -225,12 +240,24 @@ def run_synthetic_contract(*, manifest, pin, roots, original, known_host_namespa
             ready.need(type(raw) in {list,tuple} and 0<len(raw)<=min(RAW_CAP,expected_count),
                        "INVALID_CANDIDATE_POOL")
             input_ids=pool_member_ids(raw,expected["snapshot"])
+            before_payloads=fixture_payloads(raw)
+            before_results=fixture_payloads(raw,omit_annotation=True)
             for name,on in (("off",False),("on",True)):
-                ordered,picked=fixture_callback(rerank_pair,raw,rerank_enabled=on)
+                # The actual ranker already copies before invoking its reranker.
+                # This extra boundary is for the injected fixture callback itself.
+                # It is not a sandbox for callbacks capturing external references.
+                arm_input=deepcopy(raw)
+                ordered,picked=fixture_callback(rerank_pair,arm_input,rerank_enabled=on)
                 ready.need(type(ordered) is list and type(picked) is list and len(picked)<=TOP_K
                            and set(pool_member_ids(ordered,expected["snapshot"]))==set(input_ids)
                            and set(pool_member_ids(picked,expected["snapshot"])).issubset(input_ids)
-                           and pool_member_ids(raw,expected["snapshot"])==input_ids,
+                           and pool_member_ids(arm_input,expected["snapshot"])==input_ids
+                           and pool_member_ids(raw,expected["snapshot"])==input_ids
+                           and fixture_payloads(arm_input)==before_payloads
+                           and fixture_payloads(raw)==before_payloads
+                           and fixture_payloads(ordered,omit_annotation=True)==before_results
+                           and all(payload==before_results[key] for key,payload in
+                                   fixture_payloads(picked,omit_annotation=True).items()),
                            "PAIR_MUTATED_CANDIDATE_POOL")
                 selected[name]+=len(picked)
         try:

@@ -72,6 +72,7 @@
     preview.hidden=false;confirm.disabled=false;
   });
   confirm.addEventListener("click",()=>{
+    const continueKeyboardPath=d.activeElement===confirm&&confirm.matches(":focus-visible");
     const label=displayedSelection();
     if(!pending||pending.active!==active||pending.section!==choice.value||pending.label!==label||!label){
       clear();
@@ -87,6 +88,7 @@
     note.hidden=false;pending=null;confirm.disabled=true;
     preview.textContent="";preview.hidden=true;
     status.textContent="Navigation note prepared; local evidence remains unverified. / 导航便笺已就绪，未核验局部原文。";
+    if(continueKeyboardPath)note.focus();
   });
   for (const event of ["input","change","submit"])
     id("filters").addEventListener(event,reset,true);

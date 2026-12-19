@@ -1,0 +1,39 @@
+name: Offline Chrome protocol keyboard workflow
+on:
+  push:
+    branches: ['dot/evidence-review-protocol-keyboard']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      PIN: 'cbb83985c37c9a8b56315ab7b1c74ccad60e34e7'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify ordinary evidence logic and paired native keyboard path without outbound access
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$PIN" HEAD
+          ! git diff --name-only "$PIN" HEAD -- demo/evidence-review | grep -Ev '^demo/evidence-review/(protocol-section.js|styles.css)$'
+          node --test tests/test_evidence_review.mjs
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node="$(command -v node)"
+          work="$(mktemp -d "$RUNNER_TEMP/oe-restore.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir -p "$work/base" "$work/treatment" "$work/home" "$work/downloads"
+          git archive "$PIN" demo/evidence-review | tar -xf - -C "$work/base" --strip-components=2
+          cp demo/evidence-review/{index.html,styles.css,app.js,catalog.js,protocol-section.js,pending-page.js,pending-section.js} "$work/treatment/"
+          host="$(readlink /proc/self/ns/net)"
+          sudo -n timeout --kill-after=5s 95s unshare --net bash -euc '
+            test "$(readlink /proc/self/ns/net)" != "$1"
+            ip link set lo up
+            test "$(ip -brief link show | cut -d " " -f1)" = lo
+            echo "ISOLATED_LOOPBACK_ONLY"
+            exec setpriv --reuid="$2" --regid="$3" --clear-groups -- \
+              env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$6/home" "$4" tests/evidence_review_protocol_keyboard.mjs "$5" "$6"
+          ' bash "$host" "$(id -u)" "$(id -g)" "$node" "$chrome" "$work"

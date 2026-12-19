@@ -102,6 +102,7 @@ async function armTest(arm){
   const attached=await send("Target.attachToTarget",{targetId:created.targetId,flatten:true});
   const call=(m,p)=>send(m,p,attached.sessionId);
   await call("Page.enable");
+  await call("Page.bringToFront");
   await call("Page.addScriptToEvaluateOnNewDocument",{source:"("+bootstrap.toString()+")()"});
   const evaluate=async(expression)=>{
     const r=await call("Runtime.evaluate",{expression,returnByValue:true});
@@ -138,8 +139,10 @@ async function armTest(arm){
     await run("h.draft(f.navigation);h.pages(f.navigation);h.id('protocol-confirm').focus();");
     const pending=await run("return h.marks();");
     assert.ok(pending.pending&&!pending.note&&pending.page&&pending.section,"three staged aids");
-    await call("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
-    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    assert.ok(await run("return document.activeElement===h.id('protocol-confirm');"),"confirmation is focused");
+    const key={key:" ",code:"Space",windowsVirtualKeyCode:32,nativeVirtualKeyCode:32};
+    await call("Input.dispatchKeyEvent",{...key,type:"keyDown",text:" ",unmodifiedText:" "});
+    await call("Input.dispatchKeyEvent",{...key,type:"keyUp"});
     const s=await run("return {marks:h.marks(),clicks:track.clicks};");
     assert.ok(count(s.marks)===3&&!s.marks.pending&&s.clicks>0,"keyboard generated genuine confirmation click");
   };
@@ -206,7 +209,12 @@ try{
   console.log("BROWSER_RESTORATION_PASS "+JSON.stringify({browser:browser.product,base,treatment,
     separateSyntheticEvent:true,relatedOnlyHandoff:false,network:"loopback-only test server"}));
 }finally{
-  child.kill();
+  if(child.exitCode===null){
+    const exited=new Promise(resolve=>child.once("exit",resolve));
+    void send("Browser.close").catch(()=>{});
+    await Promise.race([exited,delay(2500)]);
+    if(child.exitCode===null){child.kill("SIGKILL");await exited;}
+  }
   server.closeAllConnections();
   await new Promise(resolve=>server.close(resolve));
 }

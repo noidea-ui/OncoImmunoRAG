@@ -79,10 +79,16 @@
       <select id="protocol-source"><option value="">Select a protocol</option><option value="PMC10169374">ABLATIVE-2</option><option value="PMC12335778">MIRINAE</option></select>
       <label for="protocol-version">Pinned JATS version</label>
       <select id="protocol-version"><option value="">Select a pinned version</option><option value="1">Version 1</option></select>
+      <label for="protocol-role">Report role / 报告类型</label>
+      <select id="protocol-role"><option value="">Select a role</option><option value="protocol-plan">Protocol plan / 试验方案</option><option value="observed-results">Observed results / 实际结果</option></select>
       <button type="button" class="plain" id="protocol-show">Show known sections</button>
+      <p id="protocol-status" role="status"></p>
       <div id="protocol-output" role="status" hidden></div>
       <label for="protocol-note-section">Chapter for manual navigation note</label>
       <select id="protocol-note-section" disabled><option value="">Select a chapter for a note</option></select>
+      <p id="protocol-pending" role="status" hidden></p>
+      <button type="button" class="plain" id="protocol-confirm" disabled>Confirm navigation choice / 确认导航选择</button>
+      <button type="button" class="plain" id="protocol-cancel">Cancel navigation / 取消导航</button>
       <textarea id="protocol-note" aria-label="Navigation only; local evidence unverified" readonly hidden rows="5"></textarea>
     </section>
     <section class="pane" aria-labelledby="local-title">

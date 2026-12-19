@@ -25,3 +25,6 @@ jobs:
               test "$(id -u)" != 0
               exec "$2" -m tests.replay_fda_caption_keys_once --offline
             ' bash "$host" "$python_bin"
+      - name: One reviewed FDA B read on this enabling push only
+        if: github.event.before == 'c7052cec1145ebb54e126d65a183a388db4d1588' && github.run_attempt == 1
+        run: python3 -m tests.replay_fda_caption_keys_once --once

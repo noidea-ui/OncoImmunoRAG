@@ -1,0 +1,150 @@
+{
+  "protocol": "Immutable structural page-ranking development diagnostic; not evidence, independent natural-language real targets unavailable.",
+  "rank": {
+    "k": 3,
+    "tokenizer": "casefold ASCII alphanumeric tokens",
+    "k1": 1.2,
+    "b": 0.75,
+    "deduplicate_query_terms": true,
+    "tie": "physical page ascending",
+    "zero_score_candidates": "excluded",
+    "raw_reference": "pypdf plain text all pages"
+  },
+  "real": {
+    "physical_pages": 192,
+    "literal_identifier_control": [
+      {
+        "probe": "literal_1",
+        "query": "table 65",
+        "gold": [
+          104,
+          "Table 65"
+        ]
+      },
+      {
+        "probe": "literal_2",
+        "query": "table 66",
+        "gold": [
+          105,
+          "Table 66"
+        ]
+      }
+    ],
+    "no_locator_unscored": [
+      {
+        "probe": "broad",
+        "query": "table",
+        "reason": "intentionally broad; no verified requested location"
+      },
+      {
+        "probe": "no_overlap_probe",
+        "query": "zqpalxw vkjhtrp",
+        "reason": "fabricated lexical no-overlap input"
+      }
+    ],
+    "known_window_outside_rank": {
+      "physical_page": 106,
+      "must_not_label": "Table 66"
+    },
+    "ordinary_semantic_question": "not scored; prior records do not supply independently adjudicated scope and unique chapter-to-page target."
+  },
+  "synthetic": {
+    "pages": [
+      [
+        "Table 1: amber crane structural summary",
+        null,
+        false
+      ],
+      [
+        "Table 2: cobalt tunnel structural summary",
+        null,
+        true
+      ],
+      [
+        "Table 3: magnet rotor structural summary",
+        "Table 33: magnet rotor alternative",
+        true
+      ],
+      [
+        "Table 4: crystal delta structural summary",
+        null,
+        true
+      ],
+      [
+        "crystal delta crystal delta crystal delta",
+        null,
+        false
+      ],
+      [
+        "crystal delta crystal delta crystal delta",
+        null,
+        false
+      ],
+      [
+        "crystal delta crystal delta crystal delta",
+        null,
+        false
+      ]
+    ],
+    "neutral_queries": [
+      {
+        "probe": "syn_caption_only",
+        "query": "amber crane",
+        "gold": [
+          1,
+          "Table 1"
+        ],
+        "page_hit": true,
+        "expected": {
+          "caption": "exact",
+          "grid": "missing"
+        }
+      },
+      {
+        "probe": "syn_grid",
+        "query": "cobalt tunnel",
+        "gold": [
+          2,
+          "Table 2"
+        ],
+        "page_hit": true,
+        "expected": {
+          "caption": "exact",
+          "grid": "exact"
+        }
+      },
+      {
+        "probe": "syn_ambiguous",
+        "query": "magnet rotor",
+        "gold": [
+          3,
+          "Table 3"
+        ],
+        "page_hit": true,
+        "expected": {
+          "caption": "ambiguous",
+          "grid": "ambiguous"
+        }
+      },
+      {
+        "probe": "syn_budget_miss",
+        "query": "crystal delta",
+        "gold": [
+          4,
+          "Table 4"
+        ],
+        "page_hit": false,
+        "expected": {
+          "caption": "missing",
+          "grid": "missing"
+        }
+      }
+    ],
+    "no_locator_unscored": [
+      {
+        "probe": "synthetic_no_overlap",
+        "query": "qcdpvjq"
+      }
+    ]
+  }
+}

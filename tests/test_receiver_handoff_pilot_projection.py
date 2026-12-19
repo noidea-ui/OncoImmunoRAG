@@ -94,6 +94,7 @@ class ProjectionTest(unittest.TestCase):
         totals = Counter()
         for cell in cells.values():
             totals.update(cell)
+        totals["assigned"] = totals["allocated"]  # existing clock counter uses "allocated"
         self.assertEqual({k: totals[k] for k in self.data["measure"]}, self.data["measure"])
         lookup = {r["submission"]: r["declared_score"] for r in grades}
         self.assertEqual(lookup[self.rows[0]["assessor_alias"]], "exact")  # exactly 120000 ms

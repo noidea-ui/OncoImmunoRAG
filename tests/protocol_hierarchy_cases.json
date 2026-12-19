@@ -1,0 +1,152 @@
+{
+  "sources": {
+    "PMC12335778": "07f1ef338a37c820a4db60022c3f07dcd21365f20e8addc3d98a0cb0b3c19eb7",
+    "PMC10169374": "21c8286cd97764616440b35b2ebaaef566009eea88c512653d1baf0d2afd2488"
+  },
+  "rows": [
+    [
+      "PMC12335778",
+      "Sec2",
+      "endpoint",
+      "objectives endpoints",
+      [],
+      [
+        2
+      ]
+    ],
+    [
+      "PMC12335778",
+      "Sec4",
+      "endpoint",
+      "endpoints",
+      [
+        "objectives_endpoints"
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    [
+      "PMC12335778",
+      "Sec7",
+      "population",
+      "study population",
+      [],
+      [
+        3,
+        5
+      ]
+    ],
+    [
+      "PMC12335778",
+      "Sec8",
+      "population",
+      "key inclusion criteria",
+      [
+        "study_population"
+      ],
+      [
+        3,
+        5,
+        3
+      ]
+    ],
+    [
+      "PMC10169374",
+      "Sec4",
+      "population",
+      "study population",
+      [],
+      [
+        2,
+        3
+      ]
+    ],
+    [
+      "PMC10169374",
+      "Sec5",
+      "endpoint",
+      "study outcomes",
+      [],
+      [
+        2,
+        4
+      ]
+    ]
+  ],
+  "cases": [
+    [
+      "objective-parent",
+      "PMC12335778",
+      "endpoint",
+      [],
+      "objectives and endpoints section",
+      "Sec2"
+    ],
+    [
+      "endpoint-child",
+      "PMC12335778",
+      "endpoint",
+      [
+        "objectives_endpoints"
+      ],
+      "objectives and endpoints subsection",
+      "Sec4"
+    ],
+    [
+      "population-parent",
+      "PMC12335778",
+      "population",
+      [],
+      "study population and inclusion criteria",
+      "Sec7"
+    ],
+    [
+      "inclusion-child",
+      "PMC12335778",
+      "population",
+      [
+        "study_population"
+      ],
+      "study population and inclusion criteria",
+      "Sec8"
+    ],
+    [
+      "endpoint-unspecified",
+      "PMC12335778",
+      "endpoint",
+      null,
+      "objectives and endpoints",
+      "none"
+    ],
+    [
+      "wrong-parent",
+      "PMC12335778",
+      "endpoint",
+      [
+        "study_population"
+      ],
+      "objectives and endpoints",
+      "none"
+    ],
+    [
+      "forged-parent",
+      "PMC12335778",
+      "population",
+      [
+        "unverified"
+      ],
+      "study population and inclusion criteria",
+      "none"
+    ],
+    [
+      "abl-control",
+      "PMC10169374",
+      "endpoint",
+      [],
+      "study outcomes",
+      "Sec5"
+    ]
+  ]
+}

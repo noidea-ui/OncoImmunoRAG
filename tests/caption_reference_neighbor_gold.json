@@ -1,0 +1,79 @@
+{
+  "input_freeze": "4f4863d43ed4900bb5bf4e4bac7051a1cff33d66",
+  "evaluation_notes": "Read only after rank, one optional proposal, and final-grid inspections. Unit targets are independently authored synthetic topic locations; 'blocked' controls validate no neighbor addition, not a medical abstention or completeness of an arbitrary source.",
+  "labels": {
+    "unique_consistent_neighbor": {
+      "target": 4,
+      "proposal_page": 4,
+      "policy": "one_consistent_neighbor",
+      "base_hit": false,
+      "candidate_hit": true
+    },
+    "target_wrong_version": {
+      "proposal_page": null,
+      "policy": "no_consistent_neighbor"
+    },
+    "target_wrong_section": {
+      "proposal_page": null,
+      "policy": "no_consistent_neighbor"
+    },
+    "duplicate_outside_budget_and_neighborhood": {
+      "proposal_page": null,
+      "policy": "duplicate_caption_shape"
+    },
+    "bare_destination_mention": {
+      "proposal_page": null,
+      "policy": "no_consistent_neighbor"
+    },
+    "no_lexical_seed": {
+      "proposal_page": null,
+      "policy": "no_scoped_seed"
+    },
+    "no_ref_in_scoped_lexical_seed": {
+      "proposal_page": null,
+      "policy": "no_plural_refs"
+    },
+    "conflicting_seed_references": {
+      "proposal_page": null,
+      "policy": "conflicting_seed_refs"
+    },
+    "multiple_valid_refs_one_in_budget": {
+      "proposal_page": null,
+      "policy": "multiple_consistent_refs"
+    },
+    "wrong_neighbor_same_section": {
+      "target": 5,
+      "proposal_page": 4,
+      "policy": "one_consistent_neighbor",
+      "base_hit": false,
+      "candidate_hit": false
+    },
+    "outside_neighborhood": {
+      "proposal_page": null,
+      "policy": "no_consistent_neighbor"
+    },
+    "unsupported_range": {
+      "proposal_page": null,
+      "policy": "no_plural_refs"
+    },
+    "unsupported_single": {
+      "proposal_page": null,
+      "policy": "no_plural_refs"
+    },
+    "numeric_prose": {
+      "proposal_page": null,
+      "policy": "no_plural_refs"
+    },
+    "reference_in_wrong_section_seed": {
+      "proposal_page": null,
+      "policy": "no_plural_refs"
+    },
+    "good_baseline_tail_displaced": {
+      "target": 3,
+      "proposal_page": 4,
+      "policy": "one_consistent_neighbor",
+      "base_hit": true,
+      "candidate_hit": false
+    }
+  }
+}

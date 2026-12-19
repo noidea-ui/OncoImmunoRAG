@@ -1,0 +1,16 @@
+{
+  "base": "28bd7af205d3295d65c1b58a7bd22245fe2162e5",
+  "policy": "On persisted cross-page restoration clear auxiliary provisional or confirmed navigation aids only. Ordinary current-document views, evidence exact rows/handoff/export, and existing search or source-change behavior unchanged.",
+  "exact_query": "EV-302 有肝转移 OS",
+  "exact_location": "ev302-f3b",
+  "nonexact_query": "CheckMate 274 PFS",
+  "navigation": {"source":"PMC10169374","version":"1","role":"protocol-plan","chapter":"Sec4","physical_page":"105","local_source":"synthetic-A","local_version":"v1","local_section":"Example section"},
+  "cases": [
+    "Paired original vs treatment: actual Chrome same-tab native away/back, cdp history entry; capture trusted pageshow.persisted, cold back_forward or other navigation classification, forward away then back again.",
+    "If the workbench document actually persisted, record whether old note/page/paragraph were retained; exact rows, ordinary handoff and JSON Blob bytes must match before and after within both arms. If cold, call it a cold history revisit and do not claim a native BFCache reproduction; explicit dated boot token and event distinguish.",
+    "Separately trigger synthetic persisted PageTransitionEvent in real Chrome: baseline should retain three auxiliary views, treatment must clear them; exact proof and core receipt invariant. Nonpersisted synthetic Pageshow without real restoration must not reset live aids.",
+    "After fresh follow-up planning selection, chapter confirmation works again using actual keyboard event on focused Confirm. Pending chapter should be reset by persisted restore just like confirmed.",
+    "Change protocol, pinned version or role clears the protocol note by existing behavior; change search to related-only gives exact zero, no export or handoff, and clears all provisional views. Fresh exact search restores normal receipt.",
+    "Only approved bundled fixtures; record actual browser version/provenance, do not click external source links, do not emit source text or export content in logs."
+  ]
+}

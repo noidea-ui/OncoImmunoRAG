@@ -1,0 +1,6 @@
+{
+  "CinderLook":{"disposition":"answerable","target":["CinderManual","LatchNotes","role:planned"]},
+  "CinderNone":{"disposition":"unanswerable","target":null},
+  "SilverLook":{"disposition":"answerable","target":["SilverManual","VaneNotes","role:planned"]},
+  "SilverNone":{"disposition":"unanswerable","target":null}
+}

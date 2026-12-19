@@ -1,0 +1,91 @@
+name: Offline paired protocol confirmation browser check
+on:
+  push:
+    branches: ['dot/evidence-review-protocol-confirmed-note']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PARENT: '1694aa88bdc5bd7f0daf5478a8223cabc869acd6'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm independent scope
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$PARENT" HEAD
+          diff -u <(cat <<'EOF'
+          A	.github/workflows/protocol-confirmed-note.yml
+          M	demo/evidence-review/index.html
+          M	demo/evidence-review/protocol-section.js
+          A	docs/protocol-confirmed-note.md
+          A	tests/protocol_confirmed_note_dom.js
+          A	tests/protocol_confirmed_note_fixture.js
+          EOF
+          ) <(git diff --name-status --no-renames "$PARENT" HEAD --)
+      - name: Run existing evidence-review logic regressions with network disabled
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          node_bin="$(command -v node)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            EVIDENCE_NET_HOST="$host" "$node_bin" --test tests/test_evidence_review.mjs
+      - name: Exercise actual base and confirmation branch in offline Chrome
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          work="$(mktemp -d "$RUNNER_TEMP/oe-confirm.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          host="$(readlink /proc/self/ns/net)"
+          for arm in base confirm; do
+            dest="$work/$arm"
+            mkdir "$dest"
+            if [[ "$arm" == base ]]; then
+              for f in index.html styles.css app.js catalog.js pending-page.js pending-section.js protocol-section.js; do
+                git show "$PARENT:demo/evidence-review/$f" > "$dest/$f"
+              done
+            else
+              cp demo/evidence-review/{index.html,styles.css,app.js,catalog.js,pending-page.js,pending-section.js,protocol-section.js} "$dest/"
+            fi
+            sed -i '/<script defer src="protocol-section.js"><\/script>/a\  <script defer src="ci.js"></script>' "$dest/index.html"
+            cat tests/protocol_confirmed_note_fixture.js tests/protocol_confirmed_note_dom.js > "$dest/ci.js"
+            sudo -n timeout --kill-after=5s 45s unshare --net \
+              --setgid="$(id -g)" --setuid="$(id -u)" -- env -i HOME="$dest" PATH=/usr/bin:/bin LANG=C.UTF-8 \
+              bash -euc '
+                test "$(readlink /proc/self/ns/net)" != "$1"
+                test "$(id -u)" != 0
+                exec "$2" --headless --no-sandbox --no-first-run --disable-gpu \
+                  --disable-background-networking --disable-sync --no-default-browser-check \
+                  --disable-dev-shm-usage --user-data-dir="$3/profile" --dump-dom "file://$3/index.html"
+              ' bash "$host" "$chrome" "$dest" > "$dest/dom.html" 2> "$dest/chrome.log"
+          done
+          python3 - "$work" <<'PY'
+          import html.parser
+          import json
+          from pathlib import Path
+          import sys
+          class Attrs(html.parser.HTMLParser):
+              data = None
+              def handle_starttag(self, tag, attrs):
+                  if tag == "html":
+                      self.data = dict(attrs)
+          snapshots = {}
+          for arm in ("base","confirm"):
+              parser = Attrs()
+              parser.feed((Path(sys.argv[1])/arm/"dom.html").read_text(encoding="utf-8"))
+              assert parser.data is not None, f"{arm}: document missing"
+              attrs = parser.data
+              assert not attrs.get("data-protocol-confirmed-error"), f"{arm}: {attrs['data-protocol-confirmed-error']}"
+              result = attrs.get("data-protocol-confirmed-result","")
+              assert result.startswith(arm+":"), f"{arm}: browser check did not run"
+              print(arm, json.dumps(json.loads(result.split(":",1)[1]),sort_keys=True),flush=True)
+              snapshots[arm] = attrs["data-protocol-confirmed-parity"]
+          assert snapshots["base"] and snapshots["base"] == snapshots["confirm"], "Actual note or export bytes differ across arms"
+          print("PAIRED_PROTOCOL_CONFIRM_PASS: four identical final navigation notes and byte-identical ordinary JSON export.")
+          PY

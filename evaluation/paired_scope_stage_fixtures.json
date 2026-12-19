@@ -1,6 +1,6 @@
 {
   "title": "Synthetic exact-scope stage-of-loss fixture v1",
-  "contract": "No underlying real papers/models. Listed order alone is fake retrieval; fixture rerank focus only adds keyword bonus. All candidate numeric values match for distractors (number isn't an axis). Gold reference needed same row across all listed axes. True absence is explicit, never inferred from unsuccessful retrieval. The absent with wrong candidate vs empty candidate pair is not an answer-emission or actual abstention test.",
+  "contract": "No underlying real papers/models. Listed order alone is fake retrieval; fixture rerank focus only adds keyword bonus. All candidate numeric values match for distractors (number isn't an axis). Gold reference needed same row across all listed axes. True absence is explicit, never inferred from unsuccessful retrieval. The absent with wrong candidate vs empty candidate pair is not an answer-emission or actual abstention test. Candidate annotations are stored explicitly; replay construction never derives candidate scope from the reference.",
   "axes": [
     "trial",
     "report",
@@ -26,7 +26,7 @@
   ],
   "candidate_fields": [
     "private_id",
-    "change_from_fixture_shape_or_null_scope",
+    "frozen_candidate_scope_or_null",
     "synthetic_rerank_marker"
   ],
   "cases": [
@@ -36,12 +36,26 @@
       [
         [
           "exact",
-          {},
+          {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
+          },
           false
         ],
         [
           "scope-unknown",
           {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
             "anchor": null
           },
           false
@@ -55,27 +69,51 @@
         [
           "population",
           {
-            "population": "P_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_OTHER",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "endpoint",
           {
-            "endpoint": "EP_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_OTHER",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "window",
           {
-            "window": "WINDOW_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_OTHER",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "anchor",
           {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
             "anchor": "ANCHOR_OTHER"
           },
           false
@@ -83,7 +121,13 @@
         [
           "version",
           {
-            "version": "V_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V_OTHER",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ]
@@ -96,27 +140,51 @@
         [
           "d1",
           {
-            "population": "P_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_OTHER",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "d2",
           {
-            "endpoint": "EP_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_OTHER",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "d3",
           {
-            "window": "WINDOW_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_OTHER",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "d4",
           {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
             "anchor": "ANCHOR_OTHER"
           },
           false
@@ -124,13 +192,27 @@
         [
           "d5",
           {
-            "trial": "TRIAL_OTHER"
+            "trial": "TRIAL_OTHER",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ],
         [
           "exact",
-          {},
+          {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
+          },
           true
         ]
       ]
@@ -142,7 +224,13 @@
         [
           "wrong-report",
           {
-            "report": "REPORT_B"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_B",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ]
@@ -155,7 +243,13 @@
         [
           "wrong-pop",
           {
-            "population": "P_OTHER"
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_OTHER",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
           },
           false
         ]
@@ -172,7 +266,15 @@
       [
         [
           "unscorable-hit",
-          {},
+          {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
+            "anchor": "ANCHOR_A"
+          },
           false
         ]
       ]
@@ -184,6 +286,12 @@
         [
           "missing-anchor",
           {
+            "trial": "TRIAL_FIXTURE",
+            "report": "REPORT_A",
+            "version": "V1",
+            "population": "P_ALL",
+            "endpoint": "EP_TIME",
+            "window": "WINDOW_FIXED",
             "anchor": null
           },
           false

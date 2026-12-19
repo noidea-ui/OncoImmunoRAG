@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);background:var(--ground)}
 .page{width:min(1200px,100% - 3rem);margin-inline:auto}
-a{color:var(--brand-deep);text-underline-offset:.18em}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #a34a10;outline-offset:3px}
+a{color:var(--brand-deep);text-underline-offset:.18em}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,#protocol-note:focus-visible{outline:3px solid #a34a10;outline-offset:3px}
 .skip,.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip:focus{position:fixed;left:1rem;top:1rem;z-index:5;width:auto;height:auto;clip-path:none;background:white;padding:.55rem .8rem}
 .masthead{border-bottom:1px solid var(--line);background:var(--paper)}.mast-layout,.results-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .mast-layout{min-height:4rem}.brand{display:flex;align-items:center;gap:.65rem;font-size:1.13rem;font-weight:700;letter-spacing:-.02em}.brand-icon{display:inline-grid;place-items:center;width:1.8rem;aspect-ratio:1;border-radius:.5rem;color:white;background:var(--brand)}.site-label,.eyebrow{text-transform:uppercase;letter-spacing:.09em;font-size:.73rem;font-weight:750;color:var(--brand-deep)}

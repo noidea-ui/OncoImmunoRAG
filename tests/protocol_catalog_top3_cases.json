@@ -1,0 +1,58 @@
+[
+  [
+    "ABL-pop",
+    "PMC10169374",
+    "1",
+    "population",
+    "study population and outcomes overview",
+    "Sec4"
+  ],
+  [
+    "ABL-out",
+    "PMC10169374",
+    "1",
+    "endpoint",
+    "study outcomes and population overview",
+    "Sec5"
+  ],
+  [
+    "MIR-pop",
+    "PMC12335778",
+    "1",
+    "population",
+    "inclusion criteria and endpoints",
+    "Sec8"
+  ],
+  [
+    "MIR-out",
+    "PMC12335778",
+    "1",
+    "endpoint",
+    "objectives endpoints and study population",
+    "Sec4"
+  ],
+  [
+    "ABL-absent",
+    "PMC10169374",
+    "1",
+    "results",
+    "study outcomes",
+    "none"
+  ],
+  [
+    "MIR-absent",
+    "PMC12335778",
+    "1",
+    "results",
+    "objectives and endpoints",
+    "none"
+  ],
+  [
+    "bad-version",
+    "PMC10169374",
+    "2",
+    "population",
+    "study population",
+    "none"
+  ]
+]

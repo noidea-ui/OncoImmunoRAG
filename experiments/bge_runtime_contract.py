@@ -233,8 +233,11 @@ def run_synthetic_contract(*, manifest, pin, roots, original, known_host_namespa
                            and pool_member_ids(raw,expected["snapshot"])==input_ids,
                            "PAIR_MUTATED_CANDIDATE_POOL")
                 selected[name]+=len(picked)
-        ready.readiness(manifest,pin,roots)
-        ready.need(before==identity_stamps(roots),"POST_RUN_ARTIFACT_CHANGE")
+        try:
+            ready.readiness(manifest,pin,roots)
+            ready.need(before==identity_stamps(roots),"POST_RUN_ARTIFACT_CHANGE")
+        except Exception:
+            raise ready.GateError("POST_RUN_ARTIFACT_CHANGE") from None
         return {"status":"SYNTHETIC_CONTRACT_PASSED","runtime_verified":False,
                 "queries":len(queries),"retrieval_calls":seen,"selected_counts":selected}
     except ready.GateError as issue:

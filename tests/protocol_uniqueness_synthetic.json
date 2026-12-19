@@ -1,0 +1,80 @@
+{
+  "known_catalog_completeness": "unverified",
+  "synthetic": {
+    "rows": [
+      [
+        "FICT",
+        "A",
+        "endpoint",
+        "endpoint efficacy efficacy",
+        [
+          "objectives"
+        ]
+      ],
+      [
+        "G",
+        "B",
+        "population",
+        "endpoint efficacy efficacy",
+        []
+      ],
+      [
+        "H",
+        "C",
+        "population",
+        "endpoint efficacy efficacy",
+        []
+      ],
+      [
+        "FICT",
+        "D",
+        "endpoint",
+        "endpoint secondary subgroup",
+        [
+          "objectives"
+        ]
+      ]
+    ],
+    "cases": [
+      [
+        "complete-hidden-collision",
+        "declared_complete",
+        "endpoint efficacy",
+        [
+          "objectives"
+        ],
+        "ambiguous",
+        null
+      ],
+      [
+        "incomplete-hidden-collision",
+        "unverified",
+        "endpoint efficacy",
+        [
+          "objectives"
+        ],
+        "ambiguous",
+        null
+      ],
+      [
+        "complete-positive-miss",
+        "declared_complete",
+        "endpoint efficacy",
+        [
+          "different"
+        ],
+        "answerable",
+        "X"
+      ]
+    ],
+    "extra_miss_row": [
+      "FICT",
+      "X",
+      "endpoint",
+      "endpoint long term planned event",
+      [
+        "different"
+      ]
+    ]
+  }
+}

@@ -53,7 +53,7 @@ print("A(category+unique) B(+declared ancestor) C(+complete-directory veto):",di
 s=fixture["synthetic"]
 stats={k:Counter() for k in "ABC"}
 for name,coverage,query,path,status,gold in s["cases"]:
-    rows=s["rows"]+([s["extra_miss_row"]] if gold else [])
+    rows=s["rows"]+s["scenario_extra_rows"].get(name, [])
     m=directory(rows)
     p=rank(query)
     all_units=rank.__globals__["units"]

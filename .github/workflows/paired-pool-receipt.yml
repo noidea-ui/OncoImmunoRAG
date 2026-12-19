@@ -1,0 +1,15 @@
+name: Offline paired candidate-pool receipt
+on:
+  push:
+    branches: ['dot/evidence-paired-pool-receipt']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 tests/paired_pool_receipt_offline.py

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager, ExitStack
 from hashlib import sha256
 import json
 import os
@@ -48,7 +49,32 @@ def unique_pairs(items):
 
 
 def file_state(st):
-    return st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns
+    return st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns,st.st_mode,st.st_nlink
+
+
+def secure_flags():
+    need(os.name=="posix" and hasattr(os,"O_NOFOLLOW") and hasattr(os,"O_DIRECTORY")
+         and hasattr(os,"fwalk") and os.open in os.supports_dir_fd,"UNSUPPORTED_FILESYSTEM_GUARD")
+    return os.O_RDONLY | os.O_NOFOLLOW
+
+
+@contextmanager
+def directory(root, components=()):
+    flags=secure_flags() | os.O_DIRECTORY
+    if isinstance(root,Path):
+        anchor=os.open(root.anchor,flags)
+        parts=root.parts[1:]
+    else:
+        anchor=os.dup(root)
+        parts=components
+    with ExitStack() as stack:
+        stack.callback(os.close,anchor)
+        current=anchor
+        for part in parts:
+            need(part not in {".",".."},"UNSAFE_INPUT_ROOT")
+            current=os.open(part,flags,dir_fd=current)
+            stack.callback(os.close,current)
+        yield current
 
 
 def manifest_data(path, expected):
@@ -58,9 +84,12 @@ def manifest_data(path, expected):
     need(path.resolve(strict=True)==path and stat.S_ISREG(st.st_mode) and st.st_nlink==1,
          "UNSAFE_MANIFEST_FILE")
     need(0<st.st_size<=MAX_MANIFEST,"MANIFEST_SIZE_LIMIT")
-    with path.open("rb") as handle:
-        raw=handle.read(MAX_MANIFEST+1)
-        need(file_state(os.fstat(handle.fileno()))==file_state(st),"MANIFEST_CHANGED")
+    with directory(path.parent) as parent:
+        fd=os.open(path.name,secure_flags() | os.O_NONBLOCK,dir_fd=parent)
+        with os.fdopen(fd,"rb") as handle:
+            need(file_state(os.fstat(handle.fileno()))==file_state(st),"MANIFEST_CHANGED")
+            raw=handle.read(MAX_MANIFEST+1)
+            need(file_state(os.fstat(handle.fileno()))==file_state(st),"MANIFEST_CHANGED")
     need(len(raw)==st.st_size and sha256(raw).hexdigest()==expected,"MANIFEST_DIGEST_MISMATCH")
     try:
         return json.loads(raw,object_pairs_hook=unique_pairs,
@@ -167,28 +196,29 @@ def fail_walk(_):
 def collect(root,mode):
     result={}
     visited=0
-    for origin,dirs,files in os.walk(root,onerror=fail_walk,followlinks=False):
+    for origin,dirs,files,fd in os.fwalk(".",dir_fd=root,onerror=fail_walk,follow_symlinks=False):
         visited+=len(dirs)+len(files)
         need(visited<=MAX_FILES*2,"INVENTORY_SIZE_LIMIT")
-        base=Path(origin)
-        for name in dirs+files:
-            if mode=="index":
-                need(not name.endswith(SIDECARS),"ACTIVE_OR_UNSAFE_SQLITE_SIDECAR")
-            p=base/name
-            st=p.lstat()
-            if name in dirs:
-                need(stat.S_ISDIR(st.st_mode),"UNSAFE_INPUT_FILE")
-                continue
-            need(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"UNSAFE_INPUT_FILE")
-            result[p.relative_to(root).as_posix()]=file_state(st)
+        for is_dir,names in ((True,dirs),(False,files)):
+            for name in names:
+                if mode=="index":
+                    need(not name.endswith(SIDECARS),"ACTIVE_OR_UNSAFE_SQLITE_SIDECAR")
+                st=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                if is_dir:
+                    need(stat.S_ISDIR(st.st_mode),"UNSAFE_INPUT_FILE")
+                else:
+                    need(stat.S_ISREG(st.st_mode) and st.st_nlink==1,"UNSAFE_INPUT_FILE")
+                    result[(PurePosixPath(origin)/name).as_posix()]=file_state(st)
     need(len(result)<=MAX_FILES,"INVENTORY_SIZE_LIMIT")
     return result
 
 
-def hash_file(path, state, wanted):
+def hash_file(root, path, state, wanted):
     expected,size,role=wanted
     need(state[2]==size,"ARTIFACT_SIZE_MISMATCH")
-    fd=os.open(path,os.O_RDONLY | getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_NONBLOCK",0))
+    parts=PurePosixPath(path).parts
+    with directory(root,parts[:-1]) as parent:
+        fd=os.open(parts[-1],secure_flags() | os.O_NONBLOCK,dir_fd=parent)
     with os.fdopen(fd,"rb") as handle:
         need(file_state(os.fstat(handle.fileno()))==state,"ARTIFACT_CHANGED")
         already=0
@@ -207,13 +237,15 @@ def hash_file(path, state, wanted):
 def readiness(manifest_path, manifest_pin, roots):
     contract=validate_contract(manifest_data(manifest_path,manifest_pin))
     safe=canonical_roots(roots)
-    before={scope:collect(root,scope) for scope,root in safe.items()}
-    for scope,files in contract.items():
-        need(set(before[scope])==set(files),"ARTIFACT_INVENTORY_MISMATCH")
-    for scope, files in contract.items():
-        for path,expected in files.items():
-            hash_file(safe[scope]/path,before[scope][path],expected)
-    need(all(before[scope]==collect(root,scope) for scope,root in safe.items()),"ARTIFACT_CHANGED")
+    with ExitStack() as stack:
+        fds={scope:stack.enter_context(directory(root)) for scope,root in safe.items()}
+        before={scope:collect(fd,scope) for scope,fd in fds.items()}
+        for scope,files in contract.items():
+            need(set(before[scope])==set(files),"ARTIFACT_INVENTORY_MISMATCH")
+        for scope, files in contract.items():
+            for path,expected in files.items():
+                hash_file(fds[scope],path,before[scope][path],expected)
+        need(all(before[scope]==collect(fd,scope) for scope,fd in fds.items()),"ARTIFACT_CHANGED")
     return {"status":"READY_FOR_FURTHER_CONTROLLED_SMOKE","checked_files":{k:len(v) for k,v in contract.items()},
             "did_not_open_sqlite_or_chroma":True,"did_not_run_embedding":True,
             "historical_equivalence_verified":False,"collection_contents_verified":False,

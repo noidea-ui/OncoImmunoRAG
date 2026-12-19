@@ -886,6 +886,114 @@
           false
         ]
       ]
+    ],
+    [
+      "target_wrong_report",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "other-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "caption_without_grid_does_not_refill",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
     ]
   ]
 }

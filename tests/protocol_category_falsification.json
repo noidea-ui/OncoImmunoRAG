@@ -1,0 +1,125 @@
+{
+  "entries": [
+    [
+      "SYN",
+      "1",
+      "S1",
+      "endpoint",
+      "endpoint efficacy efficacy"
+    ],
+    [
+      "SYN",
+      "1",
+      "S2",
+      "endpoint",
+      "endpoint response"
+    ],
+    [
+      "SYN",
+      "1",
+      "S3",
+      "population",
+      "eligibility efficacy"
+    ],
+    [
+      "SYN",
+      "1",
+      "S4",
+      "unknown",
+      "overview unresolved"
+    ],
+    [
+      "SYN",
+      "2",
+      "S1",
+      "endpoint",
+      "endpoint efficacy recurrence"
+    ],
+    [
+      "SYN",
+      "2",
+      "S2",
+      "endpoint",
+      "endpoint efficacy"
+    ],
+    [
+      "OTHER",
+      "1",
+      "S1",
+      "endpoint",
+      "efficacy response eligibility"
+    ],
+    [
+      "OTHER",
+      "1",
+      "S2",
+      "population",
+      "population overview"
+    ]
+  ],
+  "cases": [
+    [
+      "same-snapshot-nontied",
+      "SYN",
+      "1",
+      "endpoint",
+      "efficacy response",
+      "ambiguous",
+      null
+    ],
+    [
+      "same-family-wrong-version",
+      "SYN",
+      "3",
+      "endpoint",
+      "endpoint efficacy recurrence",
+      "absent",
+      null
+    ],
+    [
+      "requested-category-absent",
+      "SYN",
+      "1",
+      "results",
+      "efficacy",
+      "absent",
+      null
+    ],
+    [
+      "unlabelled-in-scope",
+      "SYN",
+      "1",
+      "endpoint",
+      "endpoint overview unresolved",
+      "unknown",
+      null
+    ],
+    [
+      "uncertain-intent",
+      "SYN",
+      "1",
+      null,
+      "efficacy",
+      "unknown",
+      null
+    ],
+    [
+      "target-below-cap",
+      "SYN",
+      "1",
+      "population",
+      "efficacy response endpoint",
+      "answerable",
+      "S3"
+    ],
+    [
+      "unique-population",
+      "SYN",
+      "1",
+      "population",
+      "eligibility",
+      "answerable",
+      "S3"
+    ]
+  ]
+}

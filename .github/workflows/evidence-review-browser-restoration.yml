@@ -32,7 +32,8 @@ jobs:
           sudo -n timeout --kill-after=5s 65s unshare --net bash -euc '
             test "$(readlink /proc/self/ns/net)" != "$1"
             ip link set lo up
-            test "$(ls /sys/class/net)" = lo
+            test "$(ip -brief link show | cut -d " " -f1)" = lo
+            echo "ISOLATED_LOOPBACK_ONLY"
             exec setpriv --reuid="$2" --regid="$3" --clear-groups -- \
               env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$6/home" "$4" tests/evidence_review_browser_restoration.mjs "$5" "$6"
           ' bash "$host" "$(id -u)" "$(id -g)" "$node" "$chrome" "$work"

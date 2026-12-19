@@ -1,0 +1,20 @@
+{
+  "base": "cbb83985c37c9a8b56315ab7b1c74ccad60e34e7",
+  "policy":"When an already keyboard-focused Confirm is activated and a valid readonly navigation note is newly shown, focus that note without selecting or copying it. Do not steal focus on pointer activation or change result actions. Tab and Shift+Tab can leave note normally.",
+  "native_input_only":["Initial fresh document focus","Tab and Shift+Tab through real controls","Native arrows/Home/End selects","Space and Enter","ASCII letters via real keyboard commands","No injected focus, DOM setters, click, dispatchEvent, or submit"],
+  "source":"PMC10169374",
+  "version":"1",
+  "role":"protocol-plan",
+  "section":"Sec4",
+  "exact_query":"EV-302 with liver metastases OS",
+  "exact_location":"ev302-f3b",
+  "zero_query":"CheckMate 274 PFS",
+  "fixed_checks":[
+    "Reach protocol from fresh default catalog in both arms. Reach and verify keyboard visible skip/focus cues; navigate backwards and forwards normally.",
+    "Missing role and observed-result role give observable status without note or enabled Confirm in both arms. For protocol role, note hidden until native section selection plus confirmation.",
+    "Record baseline post-confirm focus and actual number of Tabbing steps to note, do not claim inaccessible if reachable. Treatment focuses readonly note directly; Tab/Shift+Tab prove no focus trap, and there is no auto-copy or selection.",
+    "Navigate to ordinary result entry and exact handoff entirely through keyboard, including export and reading readonly native control. Protocol note does not change exact receipt bytes or evidence. Verify new query typed through keyboard clears stale note/handoff, and valid related-only request retains zero-record discovery export and no handoff.",
+    "Contrast a separate trusted pointer approval control; note shown without forced autofocus. No mouse in scored keyboard path.",
+    "Study only these browser interactions and DOM/visual focus-indicator CSS; do not claim screen-reader speech, accessibility conformance, time gain or human use."
+  ]
+}

@@ -208,8 +208,8 @@ class SyntheticContractTest(unittest.TestCase):
             self.assertIsNot(off,on)
             self.assertIsNot(off,raw)
             self.assertIsNot(on,raw)
-            self.assertEqual(contract.fixture_payloads(off),contract.fixture_payloads(on))
-            self.assertEqual(contract.fixture_payloads(off),contract.fixture_payloads(raw))
+            self.assertTrue(contract.fixture_payloads(off)==contract.fixture_payloads(on))
+            self.assertTrue(contract.fixture_payloads(off)==contract.fixture_payloads(raw))
         self.assertEqual((self.original/"chroma.sqlite3").read_bytes(),b"untouchable original fixture")
         self.assertFalse(any("_rerank_score" in h.node.metadata for h in self.adapt.hit_objects[0]))
         print("FIXTURE_RUNTIME_CONTRACT: two embeddings, two retrieval calls, four existing rerank arms; loader/client remain fake; post-run checks passed")
@@ -318,7 +318,7 @@ class SyntheticContractTest(unittest.TestCase):
         self.assertTrue(any(type(score) is float for score in legal[1]))
 
     def test_same_id_payload_replacement_in_order_or_selection_fails_closed(self):
-        for axis in (*AXES,"annotation"):
+        for axis in (*AXES,"annotation","route_flag","route_target"):
             for slot in (0,1):
                 with self.subTest(field=axis,result_slot=slot):
                     adapter=NestedFixtureAdapter()
@@ -329,6 +329,10 @@ class SyntheticContractTest(unittest.TestCase):
                         copy=deepcopy(answer[slot][0])
                         if axis=="annotation":
                             copy.node.metadata["_rerank_score"]="private invalid metadata annotation"
+                        elif axis=="route_flag":
+                            copy.node.metadata["_canonical_routed"]=True
+                        elif axis=="route_target":
+                            copy.node.metadata["_canonical_target"]="private unexpected target"
                         else:
                             changed(copy,axis)
                         answer[slot]=[copy,*answer[slot][1:]]
@@ -338,7 +342,7 @@ class SyntheticContractTest(unittest.TestCase):
                     self.assertEqual(seen,[False])
                     self.assertEqual(len(adapter.retrievals),1)
                     self.assertTrue(fixture_state(adapter.hit_objects[0])==adapter.before[0])
-        print("SAME_ID_REPLACEMENT_REJECTED: 12 order/selection substitutions, "
+        print("SAME_ID_REPLACEMENT_REJECTED: 16 order/selection substitutions, "
               "including invalid annotation; original pool unchanged",flush=True)
 
     def test_live_cli_unconditionally_blocks_even_with_fake_private_arguments(self):

@@ -61,6 +61,8 @@
     return label && choice.selectedOptions[0]?.textContent===label ? label : null;
   }
   choice.addEventListener("change",()=>{
+    // Disabled controls cannot supersede the guidance for a missing or unsupported role.
+    if(choice.disabled)return;
     clearDraft();
     const label=displayedSelection();
     if(!label)return;

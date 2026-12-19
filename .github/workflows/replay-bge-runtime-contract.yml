@@ -1,0 +1,26 @@
+name: Offline synthetic BGE runtime contract
+on:
+  push:
+    branches: ['dot/evidence-bge-runtime-contract']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Run trusted fixture adapters with no third-party packages or outbound network
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python3)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 SMOKE_HOST_NET_NS="$host" \
+            bash -euc '
+              test "$(readlink /proc/self/ns/net)" != "$1"
+              test "$(id -u)" != 0
+              exec "$2" -m tests.replay_bge_runtime_contract
+            ' bash "$host" "$python_bin"

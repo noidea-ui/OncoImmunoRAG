@@ -1,0 +1,76 @@
+{
+  "title": "Metadata-only caption cache synthetic freeze",
+  "prev": "71d978ea9be23faa445e1beb4f49e38d765abb5d",
+  "core_fixture": "exact same visual-order and distractor streams as tests/replay_fda_caption_keys_once.py --offline",
+  "settings": {
+    "capacity": 2,
+    "positions_per_entry": 8,
+    "default_profile": "physical-line-default",
+    "alternate_profile": "physical-line-wide-gap",
+    "expected_count": 4
+  },
+  "stable_payload": "same scope, rank order, priority and complete grid structural output. No metrics/timing fields.",
+  "primary": {
+    "identical_operations": 4,
+    "queries": [
+      "table 42",
+      "table 42",
+      "table 42",
+      "table 42"
+    ],
+    "known_expected_page": 1,
+    "expensive_calls_cache_off": 4,
+    "expensive_calls_cache_on": 1
+  },
+  "controls": [
+    {
+      "case": "new digest same scope",
+      "expect": "fresh extraction and new target page 2"
+    },
+    {
+      "case": "mutable bytes or spoofed asserted digest",
+      "expect": "reject before cache/physical extraction"
+    },
+    {
+      "case": "new confirmed version same bytes",
+      "expect": "cache miss; output attributed only to changed version"
+    },
+    {
+      "case": "new confirmed report same bytes",
+      "expect": "cache miss; output attributed only to changed report"
+    },
+    {
+      "case": "new approved profile",
+      "expect": "cache miss; extractor config really used"
+    },
+    {
+      "case": "invalid scope or unknown extractor profile",
+      "expect": "reject before cache/physical extraction"
+    },
+    {
+      "case": "wrong physical page count",
+      "expect": "reject; no cached old index"
+    },
+    {
+      "case": "blank or incomplete extraction",
+      "expect": "rebuild; original rank only, never cache partial scan"
+    },
+    {
+      "case": "physical extractor fails on miss",
+      "expect": "propagate bounded error, no old entry returned or partial insertion"
+    },
+    {
+      "case": "too many metadata positions",
+      "expect": "valid result may run; do not retain, preserve exact per-call result"
+    },
+    {
+      "case": "eviction",
+      "expect": "max 2 entries, least recently used loses, then reparsed"
+    },
+    {
+      "case": "caller mutates reconstructed index",
+      "expect": "cached primitive metadata and future results unchanged"
+    }
+  ],
+  "constraints": "No FDA/HTTP, raw PDF/query/text cache, disk persistence or latency claim. Offline invocation counter tracks actual expensive physical-line extraction. Scope is an explicit test authority, not a document authorization mechanism."
+}

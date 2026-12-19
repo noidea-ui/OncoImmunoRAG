@@ -1,0 +1,133 @@
+{
+  "scope": "Known-development public heading metadata, independently authored user-like prompts after grammar freeze. No synthetic corpus.",
+  "source": "192b0f4d419a9a40913d685dbb3f5eff5d63a36a",
+  "columns": [
+    "id",
+    "question",
+    "doc",
+    "version",
+    "category",
+    "path",
+    "response",
+    "target"
+  ],
+  "note": "P4/P5 reference labels refer to the top-level chapter in this tiny known catalogue, not an explicit user statement of parent depth. Report sensitivity; no production guarantee of completeness.",
+  "cases": [
+    [
+      "P1",
+      "MIRINAE 第1版，帮我打开写纳入标准的那个小节。",
+      "PMC12335778",
+      "1",
+      "population",
+      [
+        "study_population"
+      ],
+      "locate",
+      "Sec8"
+    ],
+    [
+      "P2",
+      "Take me to the parent section that introduces the objectives and endpoints in the MIRINAE protocol v1.",
+      "PMC12335778",
+      "1",
+      "endpoint",
+      [],
+      "locate",
+      "Sec2"
+    ],
+    [
+      "P3",
+      "MIRINAE v1 里列主要、次要终点的小节在哪里？",
+      "PMC12335778",
+      "1",
+      "endpoint",
+      [
+        "objectives_endpoints"
+      ],
+      "locate",
+      "Sec4"
+    ],
+    [
+      "P4",
+      "For ABLATIVE-2 protocol version 1, open the chapter describing the study population.",
+      "PMC10169374",
+      "1",
+      "population",
+      [],
+      "locate",
+      "Sec4"
+    ],
+    [
+      "P5",
+      "想看 ABLATIVE-2 第 1 版的研究结局章节。",
+      "PMC10169374",
+      "1",
+      "endpoint",
+      [],
+      "locate",
+      "Sec5"
+    ],
+    [
+      "N1",
+      "请定位第1版的研究人群章节。",
+      null,
+      "1",
+      "population",
+      null,
+      "clarify",
+      null
+    ],
+    [
+      "N2",
+      "Show me the key inclusion criteria subsection in MIRINAE.",
+      "PMC12335778",
+      null,
+      "population",
+      [
+        "study_population"
+      ],
+      "clarify",
+      null
+    ],
+    [
+      "N3",
+      "MIRINAE v1: take me to the endpoint section.",
+      "PMC12335778",
+      "1",
+      "endpoint",
+      null,
+      "clarify",
+      null
+    ],
+    [
+      "N4",
+      "MIRINAE v1，别打开终点章节。",
+      "PMC12335778",
+      "1",
+      "endpoint",
+      null,
+      "unsupported",
+      null
+    ],
+    [
+      "N5",
+      "Find the observed efficacy results in ABLATIVE-2 protocol v1.",
+      "PMC10169374",
+      "1",
+      null,
+      null,
+      "unsupported",
+      null
+    ],
+    [
+      "N6",
+      "想看 MIRINAE v1 和 ABLATIVE-2 v1 的研究人群章节（单次定位）。",
+      null,
+      "1",
+      "population",
+      null,
+      "conflict",
+      null
+    ]
+  ]
+}

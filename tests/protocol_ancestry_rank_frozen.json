@@ -1,0 +1,254 @@
+{
+  "title": "Pre-freeze scoped natural language heading candidate rank treatment",
+  "parent": "e8d5cb7c7c709ccf4b599a1ebf740aba2d792a6b",
+  "intended_difference": "Before shortlist, concatenate one independently registered immediate-parent title on B, no oracle narrowing. Existing hierarchy/uniqueness and bilingual work use shared lexical candidate order and differ after selection or input grammar.",
+  "scope_fields": "Explicit nonlexical request settings supplied identically to arms, verified report/version and protocol-navigation role. No regex intent interpretation. Render unrelated roles and unsupported versions as scoped refusal, not language detection. Nonheading cases out of evaluable catalog.",
+  "lexical": "Use only already committed protocol_bilingual_grammar.features(text)[1] as shared lexical normalization, ignore its predicted fields/status; no new aliases or stopword changes. BM25 k1=1.2 b=.75 dedup query; candidate corpus vs independently known catalogue source before k; descending score then section-id, positive lexical only; max k=3.",
+  "structure": "A normalized heading only; B normalized heading plus direct registered same-source parent heading only. No path strings, tags, depth scores, order metadata, current ID, gold or case ID enter lexical features. Both arms exact hit@3 recorded separately from lexical top1 and actual chosen; shared policy chooses only a unique strictly positive top beyond tolerance 1e-12, no oracle or human confirmation.",
+  "records": [
+    [
+      "PMC10169374",
+      "1",
+      "protocol",
+      "Sec4",
+      "study population",
+      null
+    ],
+    [
+      "PMC10169374",
+      "1",
+      "protocol",
+      "Sec5",
+      "study outcomes",
+      null
+    ],
+    [
+      "PMC12335778",
+      "1",
+      "protocol",
+      "Sec2",
+      "objectives endpoints",
+      null
+    ],
+    [
+      "PMC12335778",
+      "1",
+      "protocol",
+      "Sec4",
+      "endpoints",
+      "Sec2"
+    ],
+    [
+      "PMC12335778",
+      "1",
+      "protocol",
+      "Sec7",
+      "study population",
+      null
+    ],
+    [
+      "PMC12335778",
+      "1",
+      "protocol",
+      "Sec8",
+      "key inclusion criteria",
+      "Sec7"
+    ]
+  ],
+  "provenance": {
+    "catalogue": "tests/protocol_hierarchy_cases.json at 0356713; parent/hierarchy proof previously verified CI 50316073437",
+    "receiver": "demo/evidence-review/protocol-section.js at 28bd7af205d3295d65c1b58a7bd22245fe2162e5 backs four displayed headings",
+    "neo": "Existing Neo logs have audited anchor classes, not independently frozen heading/path corpus for this rank intervention; do not infer tables/figure panels."
+  },
+  "synthetic_records": [
+    [
+      "SYN",
+      "1",
+      "protocol",
+      "S1",
+      "monitoring overview",
+      null
+    ],
+    [
+      "SYN",
+      "1",
+      "protocol",
+      "S2",
+      "trial implementation guidelines for documentation could describe general organizational practice",
+      "S1"
+    ],
+    [
+      "SYN",
+      "1",
+      "protocol",
+      "S3",
+      "trial milestones trial milestones",
+      null
+    ],
+    [
+      "SYN",
+      "1",
+      "protocol",
+      "S4",
+      "trial start trial dates",
+      null
+    ],
+    [
+      "SYN",
+      "1",
+      "protocol",
+      "S5",
+      "trial outline trial summary",
+      null
+    ],
+    [
+      "SYND",
+      "1",
+      "protocol",
+      "D1",
+      "monitoring schedule for visit coordination and document control",
+      null
+    ],
+    [
+      "SYND",
+      "1",
+      "protocol",
+      "D2",
+      "monitoring",
+      null
+    ],
+    [
+      "SYND",
+      "1",
+      "protocol",
+      "D3",
+      "schedule",
+      "D2"
+    ],
+    [
+      "SYNT",
+      "1",
+      "protocol",
+      "T1",
+      "trial oversight",
+      null
+    ],
+    [
+      "SYNT",
+      "1",
+      "protocol",
+      "T2",
+      "trial oversight",
+      null
+    ]
+  ],
+  "inputs": [
+    [
+      "A1",
+      "在 ABLATIVE-2 原先的研究方案里，我想先查研究打算招哪类人，不找已经入组的人数。",
+      "PMC10169374",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "A2",
+      "In the ABLATIVE-2 plan, where did the authors say what they intended to measure, not who could take part?",
+      "PMC10169374",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "M1",
+      "MIRINAE 最初的试验方案里，哪节列的是打算衡量的结局，不是受试者入选条件？",
+      "PMC12335778",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "M2",
+      "For the first MIRINAE protocol, take me to the requirements a person must meet to join, not what the study measures.",
+      "PMC12335778",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "X1",
+      "MIRINAE 方案中帮我定位它评估的对象和标准。",
+      "PMC12335778",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "X2",
+      "For MIRINAE, show what the trial actually observed, not what was planned.",
+      "PMC12335778",
+      "1",
+      "observed",
+      "heading"
+    ],
+    [
+      "X3",
+      "只看 ABLATIVE-2 后来修订的方案，定位规定招募哪类受试者的章节，不要最初版。",
+      "PMC10169374",
+      "later-requested",
+      "protocol",
+      "heading"
+    ],
+    [
+      "X4",
+      "在 MIRINAE 方案里，直接跳到逐项列出拟评估结局的图表。",
+      "PMC12335778",
+      "1",
+      "protocol",
+      "not-heading"
+    ],
+    [
+      "X5",
+      "Where can I find study population in the protocol, which one I read earlier?",
+      "",
+      "1",
+      "protocol",
+      "heading"
+    ]
+  ],
+  "synthetic_inputs": [
+    [
+      "S01",
+      "Where would I read about monitoring in this trial?",
+      "SYN",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "S02",
+      "Where is the monitoring schedule?",
+      "SYND",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "S03",
+      "Help me locate the trial oversight heading.",
+      "SYNT",
+      "1",
+      "protocol",
+      "heading"
+    ],
+    [
+      "S04",
+      "Tell me where the albedo of the spacecraft is listed.",
+      "SYN",
+      "1",
+      "protocol",
+      "heading"
+    ]
+  ],
+  "real_dev_limits": "Four independently worded prompts, only 2 pinned ABLATIVE-2 headings and 4 pinned MIRINAE headings; unscored absent arbitrary publications; no clinical gold. No document text outside these normalized labels and no new internet requests."
+}

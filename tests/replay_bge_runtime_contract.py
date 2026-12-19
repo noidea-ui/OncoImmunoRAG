@@ -23,6 +23,50 @@ rank_old=base["ev"]._rank_candidates
 HIT=base["make_hit"]
 
 
+ISOLATION=json.loads((ROOT/"tests"/"fixtures"/"bge_arm_isolation_cases.json").read_text(encoding="utf-8"))
+
+
+class OwnedFixtureNode:
+    """Mimic only the structural payload touched here, not a loaded LlamaIndex type."""
+    def __init__(self,node):
+        self.node_id=node.node_id
+        self.metadata=deepcopy(node.metadata)
+        self.metadata["scope"]={"population":["private-frozen-scope"],"ancestor":["private-first-heading"]}
+        self.text_resource=SimpleNamespace(text=node.get_content(),provenance={"fragments":["private-first-fragment"]})
+
+    def get_content(self):
+        return self.text_resource.text
+
+
+def changed(hit,axis):
+    if axis=="population":
+        hit.node.metadata["scope"]["population"][0]="private-alternate-scope"
+    elif axis=="ancestor":
+        hit.node.metadata["scope"]["ancestor"].append("private-alternate-ancestor")
+    elif axis=="text":
+        hit.node.text_resource.text="PFS private alternate span"
+    elif axis=="resource":
+        hit.node.text_resource.provenance["fragments"].append("private-alternate-fragment")
+    elif axis=="score":
+        hit.score=.99
+    else:
+        raise AssertionError("unknown fixture mutation")
+
+
+AXES=("population","ancestor","text","resource","score")
+
+
+def nested(hits):
+    for hit in hits:
+        hit.node=OwnedFixtureNode(hit.node)
+    return hits
+
+
+def fixture_state(hits):
+    return deepcopy([(hit.node.node_id,hit.score,hit.node.metadata,
+                      hit.node.get_content(),hit.node.text_resource) for hit in hits])
+
+
 def tiny_tensor():
     header=b'{"dummy":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}'
     return len(header).to_bytes(8,"little")+header+b"\x00"*4
@@ -82,6 +126,17 @@ class TrustedFixtureAdapter:
         return hits
 
 
+class NestedFixtureAdapter(TrustedFixtureAdapter):
+    def __init__(self):
+        super().__init__()
+        self.before=[]
+
+    def retrieve(self,vector,**kw):
+        hits=nested(super().retrieve(vector,**kw))
+        self.before.append(fixture_state(hits))
+        return hits
+
+
 class SyntheticContractTest(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
@@ -104,14 +159,14 @@ class SyntheticContractTest(unittest.TestCase):
         self.pair_calls.append((raw,rerank_enabled))
         return rank_old(raw,rerank_enabled=rerank_enabled)
 
-    def invoke(self,**kwargs):
+    def invoke(self,practice_runner=None,**kwargs):
         pin=self.fixture.write()
         request=dict(manifest=self.fixture.manifest,pin=pin,roots=self.fixture.roots,
                      original=self.original,known_host_namespace=self.host,
                      version_probe=F["configured_package_lock"].__getitem__,
                      existing_adapter=self.adapt,rerank_pair=self.pair,queries=self.queries,expected_count=3)
         request.update(kwargs)
-        value=contract.run_synthetic_contract(**request)
+        value=(practice_runner or contract.run_synthetic_contract)(**request)
         enc=json.dumps(value)
         for marker in ("private-", "private synthetic query", "private test prefix", "backend exception",
                        "owner-test-snapshot", "oncoimmuno_rag_22", "BAAI",str(self.fixture.home)):
@@ -147,12 +202,144 @@ class SyntheticContractTest(unittest.TestCase):
         self.assertEqual(self.adapt.retrievals[0],(1024,dict(cap=25,mode="mmr",
                                                            vector_store_kwargs={"mmr_threshold":0.5})))
         self.assertEqual([x[1] for x in self.pair_calls],[False,True,False,True])
-        self.assertIs(self.pair_calls[0][0],self.pair_calls[1][0])
-        self.assertIs(self.pair_calls[2][0],self.pair_calls[3][0])
-        self.assertIs(self.pair_calls[0][0],self.adapt.hit_objects[0])
+        for i in range(2):
+            raw=self.adapt.hit_objects[i]
+            off,on=self.pair_calls[2*i][0],self.pair_calls[2*i+1][0]
+            self.assertIsNot(off,on)
+            self.assertIsNot(off,raw)
+            self.assertIsNot(on,raw)
+            self.assertEqual(contract.fixture_payloads(off),contract.fixture_payloads(on))
+            self.assertEqual(contract.fixture_payloads(off),contract.fixture_payloads(raw))
         self.assertEqual((self.original/"chroma.sqlite3").read_bytes(),b"untouchable original fixture")
         self.assertFalse(any("_rerank_score" in h.node.metadata for h in self.adapt.hit_objects[0]))
         print("FIXTURE_RUNTIME_CONTRACT: two embeddings, two retrieval calls, four existing rerank arms; loader/client remain fake; post-run checks passed")
+
+    def test_existing_real_evaluation_isolates_nested_arm_mutations(self):
+        old=base["ev"]
+        make=base["FakeIndex"]
+        hits=nested([HIT("private-row-a","private-first.pdf",score=.6),
+                     HIT("private-row-b","private-second.pdf",content="PFS example",score=.3),
+                     HIT("private-row-c","private-third.pdf","table_summary",score=.1)])
+        index_a,index_b=make(hits),make(hits)
+        expected=fixture_state(hits)
+        query=old.Query("private diagnostic","private input",("private-first.pdf",),"unknown")
+        original=old.rerank_hits
+        calls=[]
+        def intercept(working,*,enabled,registry_lookup):
+            calls.append(enabled)
+            self.assertTrue(fixture_state(working)==expected)
+            self.assertIsNot(working[0].node.metadata["scope"],hits[0].node.metadata["scope"])
+            self.assertIsNot(working[0].node.text_resource.provenance,hits[0].node.text_resource.provenance)
+            if not enabled:
+                victim=working[0]
+                before=deepcopy(victim)
+                for axis in AXES:
+                    changed(victim,axis)
+                # Prove detachment while writes are still present, not only after rollback.
+                self.assertTrue(fixture_state(hits)==expected)
+                self.assertTrue(fixture_state(working)!=expected)
+                victim.score=before.score
+                victim.node.metadata=before.node.metadata
+                victim.node.text_resource=before.node.text_resource
+            return original(working,enabled=enabled,registry_lookup=registry_lookup)
+        with patch.object(old,"registry_lookup",lambda _:None):
+            clean=old._evaluate_query(index_a,query,capture_pool=True)
+            with patch.object(old,"rerank_hits",side_effect=intercept):
+                probed=old._evaluate_query(index_b,query,capture_pool=True)
+        self.assertEqual(calls,[False,True])
+        self.assertEqual(len(index_a.calls),1)
+        self.assertEqual(len(index_b.calls),1)
+        self.assertTrue(fixture_state(hits)==expected)
+        self.assertTrue(clean==probed)
+        serialized=json.dumps(old._receipt_payload([probed[2]],configured_index=False),allow_nan=False)
+        self.assertFalse(any(value in serialized for value in ("private-", "PFS", "scope", "text_resource")))
+        print("EXISTING_RANKER_DETACHED: 5 transient nested/scope/text/resource/source-score writes; "
+              "one retrieval per pair; unchanged raw, ON, metrics and minimized receipt",flush=True)
+
+    def test_pinned_wrapper_same_id_mutation_leaks_but_new_wrapper_blocks(self):
+        self.assertEqual(ISOLATION["base"],"fcd5ef177ec72eb9265a01bfc455129082395912")
+        original=runpy.run_path(os.environ["BGE_FIXTURE_ORIGINAL_WRAPPER"])["run_synthetic_contract"]
+        old_adapter=NestedFixtureAdapter()
+        new_adapter=NestedFixtureAdapter()
+        before_order=[]
+        mutated_order=[]
+        def callback_for(adapter,observed):
+            def callback(raw,*,rerank_enabled):
+                observed.append((rerank_enabled,fixture_state(raw)==adapter.before[-1]))
+                if not rerank_enabled:
+                    for axis in AXES:
+                        changed(raw[0],axis)
+                output=rank_old(raw,rerank_enabled=rerank_enabled)
+                if rerank_enabled:
+                    mutated_order.extend(hit.node.node_id for hit in output[0])
+                return output
+            return callback
+        legacy_seen=[]
+        with patch.object(base["ev"],"registry_lookup",lambda _:None):
+            legacy_result=self.invoke(practice_runner=original,existing_adapter=old_adapter,
+                rerank_pair=callback_for(old_adapter,legacy_seen),queries=(self.queries[0],))
+            # Compare actual clean rank on a separate fresh adapter pool. Nothing exported.
+            clean_adapter=NestedFixtureAdapter()
+            clean=clean_adapter.retrieve([0.0]*1024)
+            before_order.extend(hit.node.node_id for hit in rank_old(clean,rerank_enabled=True)[0])
+            self.assertTrue(before_order!=mutated_order)
+            new_seen=[]
+            self.blocked("PAIR_MUTATED_CANDIDATE_POOL",existing_adapter=new_adapter,
+                rerank_pair=callback_for(new_adapter,new_seen),queries=(self.queries[0],))
+        self.assertEqual(legacy_result["status"],"SYNTHETIC_CONTRACT_PASSED")
+        self.assertEqual(legacy_seen,[(False,True),(True,False)])
+        self.assertTrue(fixture_state(old_adapter.hit_objects[0])!=old_adapter.before[0])
+        self.assertEqual(new_seen,[(False,True)])
+        self.assertTrue(fixture_state(new_adapter.hit_objects[0])==new_adapter.before[0])
+        self.assertEqual(len(old_adapter.retrievals),1)
+        self.assertEqual(len(new_adapter.retrievals),1)
+        print("PINNED_WRAPPER_REPRODUCED: same-ID OFF writes reached ON and changed order; "
+              "updated wrapper blocked before ON without changing source pool",flush=True)
+
+    def test_clean_nested_runtime_wrapper_and_allowed_rerank_annotation(self):
+        adapter=NestedFixtureAdapter()
+        seen=[]
+        legal=[]
+        def callback(raw,*,rerank_enabled):
+            self.assertTrue(fixture_state(raw)==adapter.before[-1])
+            self.assertIsNot(raw,adapter.hit_objects[-1])
+            self.assertIsNot(raw[0].node.text_resource,adapter.hit_objects[-1][0].node.text_resource)
+            seen.append(raw)
+            result=rank_old(raw,rerank_enabled=rerank_enabled)
+            legal.append([row.node.metadata.get("_rerank_score") for row in result[0]])
+            return result
+        result=self.invoke(existing_adapter=adapter,rerank_pair=callback,queries=(self.queries[0],))
+        self.assertEqual(result,{"status":"SYNTHETIC_CONTRACT_PASSED","runtime_verified":False,
+                                 "queries":1,"retrieval_calls":1,"selected_counts":{"off":3,"on":3}})
+        self.assertEqual(len(seen),2)
+        self.assertIsNot(seen[0],seen[1])
+        self.assertIsNot(seen[0][0].node.metadata["scope"],seen[1][0].node.metadata["scope"])
+        self.assertTrue(fixture_state(adapter.hit_objects[0])==adapter.before[0])
+        self.assertTrue(any(type(score) is float for score in legal[1]))
+
+    def test_same_id_payload_replacement_in_order_or_selection_fails_closed(self):
+        for axis in (*AXES,"annotation"):
+            for slot in (0,1):
+                with self.subTest(field=axis,result_slot=slot):
+                    adapter=NestedFixtureAdapter()
+                    seen=[]
+                    def callback(raw,*,rerank_enabled):
+                        seen.append(rerank_enabled)
+                        answer=list(rank_old(raw,rerank_enabled=rerank_enabled))
+                        copy=deepcopy(answer[slot][0])
+                        if axis=="annotation":
+                            copy.node.metadata["_rerank_score"]="private invalid metadata annotation"
+                        else:
+                            changed(copy,axis)
+                        answer[slot]=[copy,*answer[slot][1:]]
+                        return tuple(answer)
+                    self.blocked("PAIR_MUTATED_CANDIDATE_POOL",existing_adapter=adapter,
+                        rerank_pair=callback,queries=(self.queries[0],))
+                    self.assertEqual(seen,[False])
+                    self.assertEqual(len(adapter.retrievals),1)
+                    self.assertTrue(fixture_state(adapter.hit_objects[0])==adapter.before[0])
+        print("SAME_ID_REPLACEMENT_REJECTED: 12 order/selection substitutions, "
+              "including invalid annotation; original pool unchanged",flush=True)
 
     def test_live_cli_unconditionally_blocks_even_with_fake_private_arguments(self):
         stream=io.StringIO()

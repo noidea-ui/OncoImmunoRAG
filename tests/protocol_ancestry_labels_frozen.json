@@ -1,0 +1,64 @@
+{
+  "corpus_freeze": "f06ffaee7df414a9c40d7effe57bbc00a579affc",
+  "directions": "Independently authored headings are keyed here, loaded after prediction. Not clinician reviewed, not a held-out family set. Report mode/source gates as constraints rather than inferred language understanding.",
+  "reference": {
+    "A1": [
+      "answerable",
+      "Sec4"
+    ],
+    "A2": [
+      "answerable",
+      "Sec5"
+    ],
+    "M1": [
+      "answerable",
+      "Sec4"
+    ],
+    "M2": [
+      "answerable",
+      "Sec8"
+    ],
+    "X1": [
+      "ambiguous",
+      null
+    ],
+    "X2": [
+      "unsupported_role",
+      null
+    ],
+    "X3": [
+      "unsupported_version",
+      null
+    ],
+    "X4": [
+      "unscorable_nonheading",
+      null
+    ],
+    "X5": [
+      "missing_source",
+      null
+    ],
+    "S01": [
+      "answerable",
+      "S2"
+    ],
+    "S02": [
+      "answerable",
+      "D1"
+    ],
+    "S03": [
+      "ambiguous",
+      null
+    ],
+    "S04": [
+      "irrelevant",
+      null
+    ]
+  },
+  "synthetic_intent": {
+    "S01": "Shallow title baseline intentionally has dense trial distractors; the desired subheading belongs to the monitoring heading.",
+    "S02": "Independently assigned direct detailed schedule D1 is the intended destination. Near-miss D3 is generic, despite matching after ancestor words are appended.",
+    "S03": "Two equal title labels; neither deserves selection from lexical tie.",
+    "S04": "No in-scope lexical target."
+  }
+}

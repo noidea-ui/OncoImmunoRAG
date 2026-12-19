@@ -1,0 +1,280 @@
+{
+  "title": "Fixed synthetic explicit-caption page-rank diagnostic",
+  "base": "b2ac61d1b0d60d6686c00ff1c45246ca2998be06",
+  "approved_snapshot_scope": [
+    "fixture-report",
+    "v1"
+  ],
+  "ranking": "Use actual base BM25 for both at k=3; one arm may promote one caption-shaped page from full verified plain-text scan before the same top-three inspection. No ordinary question evidence. Candidate status only.",
+  "pages": [
+    [
+      "Table 65: zaffre hinge target",
+      null,
+      true
+    ],
+    [
+      "malachite slot unreadable caption",
+      null,
+      true
+    ],
+    [
+      "Table 77: duplicate first sheet",
+      null,
+      true
+    ],
+    [
+      "Table 77: duplicate second sheet",
+      null,
+      true
+    ],
+    [
+      "See Table 65: prose reference table 65 65 65 65",
+      null,
+      false
+    ],
+    [
+      "table 65 65 65 table 65",
+      null,
+      false
+    ],
+    [
+      "65 65 table 65 table 65",
+      null,
+      false
+    ],
+    [
+      "Table 650: numeric prefix differs",
+      null,
+      true
+    ],
+    [
+      "Table 65A: suffix identifier differs",
+      null,
+      true
+    ],
+    [
+      "Table 88: copper fin without ruled cells",
+      null,
+      false
+    ],
+    [
+      "Table 98. unsupported delimiter",
+      null,
+      true
+    ],
+    [
+      "Table 99: same page first",
+      "Table 99: same page second",
+      true
+    ],
+    [
+      "Table 0065: leading zero identifier differs",
+      null,
+      true
+    ],
+    [
+      "Table 89: this narrative only explains inventory",
+      null,
+      false
+    ],
+    [
+      "Table 70: list entry placeholder",
+      "Table 70:",
+      false
+    ],
+    [
+      "Table 165: leading digit identifier differs",
+      null,
+      true
+    ],
+    [
+      "Table 71:",
+      "wrapped inventory entry",
+      false
+    ]
+  ],
+  "special_page_lines": {
+    "15": [
+      "Table 70: catalogue row .... 104",
+      "Table 70:"
+    ]
+  },
+  "cases": [
+    {
+      "case": "literal",
+      "query": "table 65",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 1,
+      "gold": [
+        1,
+        "Table 65"
+      ],
+      "baselineMiss": true
+    },
+    {
+      "case": "raw_caption_missing",
+      "query": "table 66",
+      "scope": "locked",
+      "expected": "no_caption_shape",
+      "gold": [
+        2,
+        "Table 66"
+      ],
+      "baselineMiss": true
+    },
+    {
+      "case": "duplicate_offlist",
+      "query": "table 77",
+      "scope": "locked",
+      "expected": "ambiguous_caption_shape",
+      "forceDuplicateOutsidePool": true
+    },
+    {
+      "case": "duplicate_same_page",
+      "query": "table 99",
+      "scope": "locked",
+      "expected": "ambiguous_caption_shape"
+    },
+    {
+      "case": "id_650",
+      "query": "table 650",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 8,
+      "gold": [
+        8,
+        "Table 650"
+      ]
+    },
+    {
+      "case": "id_65a",
+      "query": "table 65a",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 9,
+      "gold": [
+        9,
+        "Table 65A"
+      ]
+    },
+    {
+      "case": "id_165",
+      "query": "table 165",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 16,
+      "gold": [
+        16,
+        "Table 165"
+      ]
+    },
+    {
+      "case": "id_0065",
+      "query": "table 0065",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 13,
+      "gold": [
+        13,
+        "Table 0065"
+      ]
+    },
+    {
+      "case": "caption_no_grid",
+      "query": "table 88",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 10,
+      "expectNoGrid": true
+    },
+    {
+      "case": "heading_like_prose",
+      "query": "table 89",
+      "scope": "locked",
+      "expected": "unique_caption_shape",
+      "selectedPage": 14,
+      "expectNoGrid": true
+    },
+    {
+      "case": "toc_and_label_only",
+      "query": "table 70",
+      "scope": "locked",
+      "expected": "no_caption_shape"
+    },
+    {
+      "case": "wrapped_label_only",
+      "query": "table 71",
+      "scope": "locked",
+      "expected": "no_caption_shape"
+    },
+    {
+      "case": "wrong_punctuation",
+      "query": "table 98",
+      "scope": "locked",
+      "expected": "no_caption_shape"
+    },
+    {
+      "case": "ordinary_number",
+      "query": "inventory form 65",
+      "scope": "locked",
+      "expected": "not_explicit_table_id"
+    },
+    {
+      "case": "multiple_labels",
+      "query": "table 65 and table 77",
+      "scope": "locked",
+      "expected": "not_explicit_table_id"
+    },
+    {
+      "case": "different_version",
+      "query": "table 65",
+      "scope": "wrong_version",
+      "expected": "unbound_snapshot"
+    },
+    {
+      "case": "different_report",
+      "query": "table 65",
+      "scope": "wrong_report",
+      "expected": "unbound_snapshot"
+    },
+    {
+      "case": "unconfirmed_report",
+      "query": "table 65",
+      "scope": "missing",
+      "expected": "unbound_snapshot"
+    },
+    {
+      "case": "incomplete_page_inventory",
+      "query": "table 65",
+      "scope": "locked",
+      "inventory": "missing_last",
+      "expected": "incomplete_inventory"
+    },
+    {
+      "case": "empty_unread_page",
+      "query": "table 65",
+      "scope": "locked",
+      "inventory": "blank_last",
+      "expected": "incomplete_inventory"
+    }
+  ],
+  "duplicate_distractors": [
+    [
+      "table 77 77 77 table 77",
+      null,
+      false
+    ],
+    [
+      "77 77 table 77 table 77",
+      null,
+      false
+    ],
+    [
+      "See Table 77: prose reference table 77 77 77 77",
+      null,
+      false
+    ]
+  ],
+  "snapshot_authority": "Supplied verified report/version and expected page count are fixture compared inputs; no default binding. All empty raw-text pages conservatively block full-inventory uniqueness. Even when unique and grid-positive, a candidate is not an authoritative table."
+}

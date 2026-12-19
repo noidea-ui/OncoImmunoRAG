@@ -1,0 +1,26 @@
+name: Offline owner-pinned BGE readiness smoke
+on:
+  push:
+    branches: ['dot/evidence-bge-local-readiness']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate filesystem-only synthetic readiness with networking disabled
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python3)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            bash -euc '
+              test "$(readlink /proc/self/ns/net)" != "$1"
+              test "$(id -u)" != 0
+              exec "$2" -m tests.replay_bge_local_readiness
+            ' bash "$host" "$python_bin"

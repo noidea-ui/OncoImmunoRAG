@@ -1,0 +1,34 @@
+{
+  "purpose": "Synthetic pilot-flow dry run only: fictional manual navigation, no records or participants.",
+  "closed_ms": 200000,
+  "deadline_ms": 120000,
+  "training_family": "Demo-Only",
+  "catalog": {
+    "CinderLook": {"packet":"P","family":"Demo-Cinder","difficulty":"near_miss","adjudication":"answerable","choices":[["CinderManual","LatchNotes","role:planned"],["CinderManual","LatchNotes","role:observed"],["CinderManual","RotorNotes","role:observed"]]},
+    "CinderNone": {"packet":"P","family":"Demo-Cinder","difficulty":"absence","adjudication":"unanswerable","choices":[["CinderManual","RotorNotes","role:observed"]]},
+    "SilverLook": {"packet":"Q","family":"Demo-Silver","difficulty":"near_miss","adjudication":"answerable","choices":[["SilverManual","VaneNotes","role:planned"],["SilverManual","VaneNotes","role:observed"],["SilverManual","FanNotes","role:observed"]]},
+    "SilverNone": {"packet":"Q","family":"Demo-Silver","difficulty":"absence","adjudication":"unanswerable","choices":[["SilverManual","FanNotes","role:observed"]]}
+  },
+  "phases": [
+    ["FictionalTeam0","A","P",1,["exact_boundary","abstain"]],
+    ["FictionalTeam0","B","Q",2,["wrong_scope","unsupported"]],
+    ["FictionalTeam1","B","P",1,["abstain","late"]],
+    ["FictionalTeam1","A","Q",2,["exact","abstain"]],
+    ["FictionalTeam2","A","Q",1,["exact","fault"]],
+    ["FictionalTeam2","B","P",2,["unsupported","empty_by_deadline"]],
+    ["FictionalTeam3","B","Q",1,["wrong_scope","abstain"]],
+    ["FictionalTeam3","A","P",2,["not_started","abstain"]]
+  ],
+  "opaque_submission_codes_in_fixture_private_row_order": ["S5BF73E","S8EC1A4","S97E20D","S07A18B","S62B9AA","S21F6C8","SAD6302","S3719EF","SF19CB5","S4AB287","SC3F440","S172D36","SB3D4F1","S9F90A1","S28D037","S65AA93"],
+  "measure": {"assigned":16,"adjudicable":16,"submitted":12,"timeout":2,"not_started":1,"fault":1,"exact":3,"wrong_scope":2,"unsupported":2,"false_abstention":1,"correct_abstention":4,"primary_success":7},
+  "negative_controls": [
+    "balanced complete arm-swapped plan accepted by the legacy reconciler, rejected against independently kept pregrade full-plan seal",
+    "adversary updates both assignment and matching seal argument later: outside protocol; in-memory original seal cannot be replaced",
+    "row, catalog and event insertion permutations: identical assessor bytes and aggregate",
+    "independently committed counterbalance with different complete valid assignment but same completed coded outcomes: identical assessor packet (conditional check, not human blinding)",
+    "wrong report/anchor/scope code outside task menu including copied neighboring task and encoded arm-like value: never packaged",
+    "allowlisted same-anchor wrong-role and allowed wrong-anchor responses are exported and graded as errors, not discarded or converted into refusals",
+    "wrong provisional grade alias, missing grade, premature reconciliation, substituted seal, duplicate alias, missing task, family overlap, and unbalanced assignment rejected",
+    "no hidden admin metadata in assessor schema; no expected answer or elapsed values in assessor packet"
+  ]
+}

@@ -193,7 +193,12 @@ def fixture_payloads(hits, *, omit_annotation=False):
         node=hit.node
         labels=deepcopy(node.metadata)
         if omit_annotation:
-            labels.pop("_rerank_score",None)
+            annotation=labels.pop("_rerank_score",None)
+            try:
+                ordinary=annotation is None or type(annotation) in {int,float} and isfinite(annotation)
+            except OverflowError:
+                ordinary=False
+            ready.need(ordinary,"PAIR_MUTATED_CANDIDATE_POOL")
         content=node.get_content()
         ready.need(isinstance(content,str),"INVALID_CANDIDATE_POOL")
         by_id[node.node_id]=(hit.score,labels,content,deepcopy(getattr(node,"text_resource",None)))

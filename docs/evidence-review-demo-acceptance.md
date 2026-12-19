@@ -4,11 +4,11 @@
 
 ## 启动：只在获准环境里跑固定版本
 
-固定 [UI 提交 `ff96cf7d`](https://github.com/noidea-ui/OncoImmunoRAG/commit/ff96cf7d9f7786725142924b72f11bfbb0f83e48)。在已经能读取这个提交的研究仓库根目录执行下列 Bash 命令。它只把演示文件复制到临时目录、在本机回环地址启动网页，不切换分支、不改仓库、不部署。需要 Python 3 和浏览器；不需要模型、数据库、登录信息或实际病历。如果当前环境没有这个提交，从已获准的 GitHub 副本打开固定快照；不要改用主分支。不要点击任何出版商或 FDA 链接。
+固定 [UI 提交 `ff96cf7d`](https://github.com/noidea-ui/OncoImmunoRAG/commit/ff96cf7d9f7786725142924b72f11bfbb0f83e48)。在已经能读取这个提交的研究仓库根目录执行下列 Bash 命令。它只把演示文件复制到临时目录、在本机回环地址启动网页，不切换分支、不改仓库、不部署。需要 Git、Bash（Windows 可用 Git Bash）、`tar`、`mktemp`、Python 3 和浏览器；不需要模型、数据库、登录信息或实际病历。如果当前环境没有这个提交，从已获准的 GitHub 副本打开固定快照；不要改用主分支。回环地址只限制这个演示服务器，不会切断浏览器的外网访问。不要点击任何出版商或 FDA 链接。
 
 ```bash
 (
-  set -eu
+  set -euo pipefail
   pin=ff96cf7d9f7786725142924b72f11bfbb0f83e48
   tmp="$(mktemp -d)"
   trap 'rm -rf -- "$tmp"' EXIT

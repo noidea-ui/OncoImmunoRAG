@@ -1,0 +1,51 @@
+{
+  "title": "Predeclared 13:00 three-arm literal-identifier replay",
+  "parent": "6c645af832346c50dc8dd73897699db0a61d7817",
+  "snapshot": {
+    "url": "https://www.accessdata.fda.gov/drugsatfda_docs/label/2026/761467s007lbl.pdf",
+    "sha256": "550f2e5e64792ec0cfd54b477014e22f1bd743d52034e164491927ae44f28c64",
+    "expected_pages": 192,
+    "scope": [
+      "FDA-B frozen fixture",
+      "known-byte snapshot B"
+    ],
+    "read_once": true
+  },
+  "cases": [
+    {
+      "probe": "literal_1",
+      "query": "table 65",
+      "gold": [
+        104,
+        "Table 65"
+      ]
+    },
+    {
+      "probe": "literal_2",
+      "query": "table 66",
+      "gold": [
+        105,
+        "Table 66"
+      ]
+    }
+  ],
+  "known_window": {
+    "physical_page": 106,
+    "must_not_label": "Table 66"
+  },
+  "arms": [
+    "raw pypdf BM25 only",
+    "same BM25 plus existing exact caption-shape priority over all raw pypdf page text",
+    "same BM25 plus existing exact caption-shape priority over all pdfplumber physical text lines (no global grid search)"
+  ],
+  "expected_rules": {
+    "candidate_budget_each": 3,
+    "shared_ranker": "same fixed pypdf plain text BM25 and tied-physical-page order as original literal replay",
+    "extractor": "same grid inspector per tested page in each top-three shortlist; no fill after inspection",
+    "inventory": "existing CaptionShapeIndex policy; any absent or blank text page, duplicate caption shape or wrong scope blocks promotion",
+    "diagnostic": "scope only, reports expected-page shape occurrences and other-page shape occurrences after candidate decisions; opacity if incomplete; no raw lines, source data values or file",
+    "timing": "single indicative preprocessing for each text extractor and index construction; case-local query/rank+candidate inspector times separate; not stable service latency",
+    "natural_query": "not assessed; two previously fixed controls are literal identifiers"
+  },
+  "offline_fixture_policy": "No source I/O in offline guard. Reuse 20 previously frozen synthetic controls; add raw/plumber known-line path and no-network failure simulation before running one permitted read."
+}

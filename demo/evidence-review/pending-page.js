@@ -23,6 +23,7 @@
   for (const event of ["input","change","submit"])
     id("filters").addEventListener(event,reset,true);
   id("reset").addEventListener("click",reset,true);
+  window.addEventListener("pageshow",event=>{if(event.persisted)reset();});
   for (const radio of d.querySelectorAll("input[name=mode]"))radio.addEventListener("change",reset,true);
   id("pending-source-option").value=source;
 })();

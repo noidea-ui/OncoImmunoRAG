@@ -1,0 +1,33 @@
+{
+  "base": "eebf5326162f6c5c10ff1f7d49d526a7f6a38732",
+  "purpose": "Owner-pinned local artifact readiness before a separate approved disposable/offline smoke. No opening Chroma, models, content extraction, or authorization claim.",
+  "checks": [
+    "Pinned manifest parse without duplicate fields; exact BGE repo+revision and hidden explicit effective query/document prefixes (null means explicitly empty), normalization/length/model+tokenizer file fingerprint coverage.",
+    "Trusted operator binds collection, immutable snapshot identity, expected dimension and quiescence. SQLite format header only; no schema conjecture. Any WAL/SHM/journal, missing file/extra/hash mismatch, overlap, symlink or hardlink blocks.",
+    "Separate frozen source inventory/questions/reference labels all present and exact digests; bytes only hashing, no source/patient content output. No automatic H1 access or exfiltration.",
+    "Status only ready-for-further-controlled-smoke, with claim flags false and aggregate counts; fail reason codes only, no filename, prompts, versions or secret values.",
+    "No installed-package, historical equivalence, actual model execution, permission or clinical verification assertion."
+  ],
+  "fixtures": [
+    "synthetic_valid",
+    "wrong_manifest_hash",
+    "duplicate_manifest_key",
+    "missing_query_prefix",
+    "query_prefix_and_filenames_hidden",
+    "wrong_model_hash",
+    "missing_tokenizer",
+    "sidecar_before_hash",
+    "wrong_index_magic",
+    "snapshot_wrong_digest",
+    "unfrozen_reference",
+    "bad_declared_relationship",
+    "path_escape",
+    "root_overlap",
+    "symlink_leaf",
+    "hardlink_leaf",
+    "extra_file",
+    "bad_attestation",
+    "immutable_roots",
+    "no_unsafe_cli_echo"
+  ]
+}

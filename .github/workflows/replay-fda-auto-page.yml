@@ -1,0 +1,30 @@
+name: Fixed top-three FDA B literal page diagnostic
+on:
+  push:
+    branches: ['dot/evidence-ingestion-fda-auto-page']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install pypdf==6.14.2 pdfplumber==0.11.9
+      - name: Validate synthetic neutral cues before a single public snapshot read
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python3)"
+          sudo -n timeout --kill-after=5s 45s unshare --net \
+            --setgid="$(id -g)" --setuid="$(id -u)" -- env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+            bash -euc '
+              test "$(readlink /proc/self/ns/net)" != "$1"
+              test "$(id -u)" != 0
+              exec "$2" -m tests.replay_fda_auto_page --synthetic
+            ' bash "$host" "$python_bin"
+      - name: Run one pinned FDA B literal diagnostic only on the initial rollout
+        if: github.event.before == '5f031747c137dfce164908d83549b524b3041e78' && github.run_attempt == 1
+        run: python3 -m tests.replay_fda_auto_page --fda-b-literal-once

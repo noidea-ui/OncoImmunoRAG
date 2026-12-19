@@ -67,14 +67,18 @@
         "X"
       ]
     ],
-    "extra_miss_row": [
-      "FICT",
-      "X",
-      "endpoint",
-      "endpoint long term planned event",
-      [
-        "different"
+    "scenario_extra_rows": {
+      "complete-positive-miss": [
+        [
+          "FICT",
+          "X",
+          "endpoint",
+          "endpoint long term planned event",
+          [
+            "different"
+          ]
+        ]
       ]
-    ]
+    }
   }
 }

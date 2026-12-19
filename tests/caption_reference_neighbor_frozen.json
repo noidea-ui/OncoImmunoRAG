@@ -1,0 +1,891 @@
+{
+  "title": "Independent no-number synthetic browsing queries and multi-reference tests",
+  "parent": "71d978ea9be23faa445e1beb4f49e38d765abb5d",
+  "policy": {
+    "seed_rank": "Actual prior pypdf PageRank BM25 over same report/version pages, positive score only, max3, lexical no-ID question.",
+    "candidate_ref": "Only terminal or clause-delimited plural Tables N and M (optionally comma/and list of three) read from same-section initial seed pages. No regex scanning other pages for seed prose.",
+    "binding": "Known synthetic page metadata report/version/section. All scoped title shapes may be checked for duplicate anchored labels; duplicate profiles checked before any distance test. This is extra metadata prep beyond baseline. Max absolute distance 2, same report/version/section, distinct from seed.",
+    "no_multi": "Preserve ambiguity for differing seed sets, multiple consistent neighbor IDs even when one already in BM25 shortlist, or ambiguous duplicate label anywhere in requested section. A bare mention is not a caption. No inferred table or physical link.",
+    "output": "At most one proposed page appended after ranking, displacing only tail when already k3. Shared actual grid inspector visits exactly the final pages per arm, never the displaced page in that arm; no backfill or replacement after geometry/scoring. Provisional candidate only, never evidence.",
+    "source": "No FDA/JATS/real topics or artifacts; synthetic blue latch and violet lever examples with known authored ground truth."
+  },
+  "field_columns": [
+    "report",
+    "version",
+    "section",
+    "line",
+    "extra_line",
+    "grid_drawn"
+  ],
+  "scope": [
+    "fixture-manual",
+    "v1",
+    "calibration"
+  ],
+  "probes": [
+    [
+      "unique_consistent_neighbor",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "target_wrong_version",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v2",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "target_wrong_section",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "other-section",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "duplicate_outside_budget_and_neighborhood",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: duplicate in same section",
+          null,
+          true
+        ]
+      ]
+    ],
+    [
+      "bare_destination_mention",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "See Table 42: prose only",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "no_lexical_seed",
+      "How is spacecraft albedo defined?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "no_ref_in_scoped_lexical_seed",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "conflicting_seed_references",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          "For background see Tables 50 and 51.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "multiple_valid_refs_one_in_budget",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 41: cobalt latch manual overview",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "wrong_neighbor_same_section",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: unrelated decorative hardware",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 44: calibration target",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "outside_neighborhood",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain blue coupling details",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: far calibration details",
+          null,
+          true
+        ]
+      ]
+    ],
+    [
+      "unsupported_range",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41-42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "unsupported_single",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Table 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "numeric_prose",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch calibration manual",
+          "Cobalt latch calibration lasts 41 and 42 units.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "reference_in_wrong_section_seed",
+      "Where does the manual explain how the cobalt latch is calibrated?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "cobalt latch manual overview",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "other-section",
+          "cobalt latch calibration manual",
+          "For cobalt latch calibration, see Tables 41 and 42.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "manual latch notes",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 42: blue coupling details",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "blue assembly appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "plain general maintenance",
+          null,
+          false
+        ]
+      ]
+    ],
+    [
+      "good_baseline_tail_displaced",
+      "Where does the manual state how the violet lever is verified?",
+      [
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "violet lever manual verified violet lever manual verified",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "violet lever verified",
+          "For background see Tables 51 and 52.",
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 53: lever validation",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "Table 52: other apparatus overview",
+          null,
+          true
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "other plain appendix",
+          null,
+          false
+        ],
+        [
+          "fixture-manual",
+          "v1",
+          "calibration",
+          "unrelated guide",
+          null,
+          false
+        ]
+      ]
+    ]
+  ]
+}

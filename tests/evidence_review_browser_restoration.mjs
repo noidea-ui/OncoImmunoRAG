@@ -89,9 +89,14 @@ function helper(){
       exportEnabled:!id("export").disabled,receipt:captured.at(-1),article:id("families").querySelector("a.source-link")?.href};
   };
   const related=()=>{
-    const r=id("related-reports");
+    const r=id("related-reports"), before=captured.length;
+    id("export").click();
+    const payload=captured.length===before+1?captured.at(-1):"";
+    const receipt=payload?JSON.parse(payload):null;
+    const zeroReceipt=!!receipt&&receipt.reports===0&&receipt.locations===0&&receipt.families.length===0
+      &&receipt.unbound_locations.length===0&&!/NAVIGATION ONLY|Table 66|Span A|ev302-f3b/.test(payload);
     return {locations:exact().length,count:id("result-count").textContent.startsWith("0 report(s)"),
-      export:id("export").disabled,handoff:!id("handoff-text").value,reasons:!!r?.textContent.includes("Endpoint has no verified match")};
+      zeroReceipt,handoff:!id("handoff-text").value,reasons:!!r?.textContent.includes("Endpoint has no verified match")};
   };
   return {id,set,query,draft,pages,marks,proof,related};
 }
@@ -175,6 +180,7 @@ async function armTest(arm){
   const preForward=await run("return [track.boot,track.shows.length];");
   await history(1,"/away.html");
   await checkBack(await history(-1,route),preForward[0],preForward[1]);
+  console.log("NATIVE_HISTORY "+JSON.stringify({arm,backKinds}));
 
   await prepare();
   await evaluate("dispatchEvent(new PageTransitionEvent('pageshow',{persisted:false}))");
@@ -196,7 +202,7 @@ async function armTest(arm){
   await prepare();
   const changed=await run("h.query(f.nonexact_query);return {marks:h.marks(),related:h.related()};");
   assert.ok(changed.marks.blank&&changed.related.locations===0&&changed.related.count&&
-    changed.related.export&&changed.related.handoff&&changed.related.reasons,"related-only stale isolation");
+    changed.related.zeroReceipt&&changed.related.handoff&&changed.related.reasons,"related-only zero-record receipt and stale isolation");
   await run("h.query(f.exact_query);");
   same(await run("return h.proof();"),proof,"fresh evidence handoff/export mismatch");
   assert.ok(boot>0,"instrumented initial boot");
@@ -207,7 +213,7 @@ try{
   const browser=await send("Browser.getVersion");
   const base=await armTest("base"),treatment=await armTest("treatment");
   console.log("BROWSER_RESTORATION_PASS "+JSON.stringify({browser:browser.product,base,treatment,
-    separateSyntheticEvent:true,relatedOnlyHandoff:false,network:"loopback-only test server"}));
+    separateSyntheticEvent:true,relatedOnlyHandoff:false,relatedOnlyZeroRecordExport:true,network:"loopback-only test server"}));
 }finally{
   if(child.exitCode===null){
     const exited=new Promise(resolve=>child.once("exit",resolve));
